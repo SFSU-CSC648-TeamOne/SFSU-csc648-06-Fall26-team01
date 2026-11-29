@@ -30,7 +30,7 @@ class BodyweightIn(BaseModel):
     def validate_timezone(cls, value: str) -> str:
         try:
             ZoneInfo(value)
-        except ZoneInfoNotFoundError, ValueError:
+        except (ZoneInfoNotFoundError, ValueError):
             raise ValueError("Invalid IANA timezone.")
         return value
 
