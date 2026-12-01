@@ -1,4 +1,3 @@
-
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import ExerciseWorkout from "../app/programs/[slug]/exercise/[key]/ExerciseWorkout";
 import { api, useAuth } from "../lib/auth";
@@ -140,156 +139,176 @@ function setup() {
   );
 }
 
+// Lets the exercise lookup (api -> setCatalogExerciseId) finish before the test clicks anything.
+async function waitForCatalogLookup() {
+  await waitFor(() => {
+    expect(mockApi).toHaveBeenCalledWith(
+      expect.stringContaining("/exercises?q=")
+    );
+  });
+  await act(async () => {});
+}
+
+// Completes one set of 2 reps: +1 REP twice, then Save set.
+function completeSetAndSave() {
+  fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
+  fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save set" }));
+}
+
+// Completes the last set (2 reps) without saving; "Mark done" saves it.
+function completeLastSet() {
+  fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
+  fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
+}
+
 describe("Exercise Workout", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   test("displays exercise information", async () => {
     setup();
 
-    expect(await screen.findByText("Push Up")).toBeInTheDocument();
-    expect(screen.getByText("2 sets × 2 reps")).toBeInTheDocument();
-    expect(screen.getByText("Chest")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Push Up" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/2 sets × 2 reps/)).toBeInTheDocument();
+    expect(screen.getByText(/Chest/)).toBeInTheDocument();
   });
 
   test("starts, pauses, resumes, and resets the timer", async () => {
     jest.useFakeTimers();
     setup();
 
-    const start = screen.getByRole("button", { name: "Start" });
-
-    fireEvent.click(start);
-
-    expect(
-      screen.getByRole("button", { name: "Pause" })
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(1200);
     });
-
     expect(screen.getByRole("timer")).toHaveTextContent("00:01");
 
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-
-    expect(
-      screen.getByRole("button", { name: "Resume" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
-
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-
     expect(screen.getByRole("timer")).toHaveTextContent("00:00");
-
-    jest.useRealTimers();
   });
 
-  test("increments and decrements the rep counter", () => {
+  test("counts reps up and lets the user correct the count", () => {
     setup();
 
     const reps = screen.getByRole("status");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Count one rep" })
-    );
-
+    fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
     expect(reps).toHaveTextContent("1 / 2 reps");
 
-    fireEvent.click(screen.getByRole("button", { name: "−1" }));
-
+    fireEvent.change(screen.getByLabelText("Actual repetitions completed"), {
+      target: { value: "0" },
+    });
     expect(reps).toHaveTextContent("0 / 2 reps");
   });
 
-  test("advances to the next set after completing the target reps", () => {
+  test("marks the set complete after reaching the target reps", () => {
     setup();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Count one rep" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
+    fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Count one rep" })
-    );
+    expect(screen.getByRole("button", { name: "SET COMPLETE" })).toBeDisabled();
+  });
 
-    expect(
-      screen.getByRole("button", { name: "Finish sets" })
-    ).toBeInTheDocument();
+  test("advances to the next set after saving a set", () => {
+    setup();
 
-    fireEvent.click(screen.getByRole("button", { name: "Finish sets" }));
+    completeSetAndSave();
+
+    expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
+  });
+
+  test("skipping a set advances to the next set", () => {
+    setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip set" }));
 
     expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
   });
 
   test("saves completed sets and navigates after finishing", async () => {
     setup();
+    await waitForCatalogLookup();
 
-    await waitFor(() => {
-      expect(mockApi).toHaveBeenCalledWith(
-        expect.stringContaining("/exercises?q=")
-      );
-    });
+    completeSetAndSave();
+    completeLastSet();
 
-    // Complete the first set.
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Finish sets" }));
-
-    // Complete the second set.
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Mark done/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Mark done/i }));
 
     await waitFor(() => {
       expect(mockApi).toHaveBeenCalledWith(
         "/workout-records",
-        expect.objectContaining({
-          method: "POST",
-          body: expect.any(String),
-        })
+        expect.objectContaining({ method: "POST", body: expect.any(String) })
       );
     });
 
-    expect(mockPush).toHaveBeenCalledWith("/programs/strength-builder");
+    const call = mockApi.mock.calls.find(
+      (c: any[]) => c[0] === "/workout-records"
+    );
+    const body = JSON.parse(call[1].body);
+    expect(body.program_slug).toBe("strength-builder");
+    expect(body.entries).toHaveLength(2);
+    expect(body.entries[0]).toMatchObject({
+      exercise_id: 55,
+      set_number: 1,
+      reps: 2,
+      status: "completed",
+    });
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/programs/strength-builder");
+    });
+  });
+
+  test("requires at least one completed set before finishing", async () => {
+    setup();
+    await waitForCatalogLookup();
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark done/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Complete at least one set before finishing."
+    );
+    expect(mockApi).not.toHaveBeenCalledWith(
+      "/workout-records",
+      expect.anything()
+    );
   });
 
   test("displays an error when workout saving fails", async () => {
     setup();
+    await waitForCatalogLookup();
 
+    // Make only the save fail (the exercise lookup already finished).
     mockApi.mockImplementation((path: string) => {
-      if (path.startsWith("/exercises?q=")) {
-        return Promise.resolve({
-          items: [{ id: 55, name: "Push Up" }],
-        });
-      }
-
       if (path === "/workout-records") {
         return Promise.reject(new Error("Workout save failed"));
       }
-
       return Promise.resolve({});
     });
 
-    // Re-render with the failing API implementation.
-    // Complete one set before attempting to save.
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-    fireEvent.click(screen.getByRole("button", { name: "Finish sets" }));
+    completeSetAndSave();
+    completeLastSet();
 
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-    fireEvent.click(screen.getByRole("button", { name: "Count one rep" }));
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Mark done/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Mark done/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Workout save failed"
     );
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

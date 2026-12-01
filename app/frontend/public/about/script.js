@@ -22,111 +22,163 @@ const popupNextSibling = popup.nextElementSibling;
 let activeCard = null;
 let suppressHover = false;
 
+
 function closeProfile() {
-  popup.classList.add("hidden");
 
-  if (activeCard) {
-    activeCard.classList.remove("selected");
-    activeCard.classList.remove("zoomed");
-  }
+    popup.classList.add("hidden");
 
-  if (popup.parentElement !== popupParent) {
-    popupParent.insertBefore(popup, popupNextSibling);
-  }
+    if (activeCard) {
+        activeCard.classList.remove("selected");
+        activeCard.classList.remove("zoomed");
+    }
 
-  activeCard = null;
+    if (popup.parentElement !== popupParent) {
+        popupParent.insertBefore(popup, popupNextSibling);
+    }
+
+    activeCard = null;
 }
+
 
 function openProfile(card) {
-  cards.forEach((c) => c.classList.remove("selected"));
 
-  card.classList.add("selected");
-  activeCard = card;
+    cards.forEach(c => c.classList.remove("selected"));
 
-  popupName.textContent = card.dataset.name;
+    card.classList.add("selected");
+    activeCard = card;
 
-  popupRole.textContent = card.dataset.role;
 
-  popupDescription.textContent = card.dataset.description;
+    popupName.textContent =
+        card.dataset.name;
 
-  detailRole.textContent = card.dataset.role;
+    popupRole.textContent =
+        card.dataset.role;
 
-  detailFocus.textContent = card.dataset.focus;
+    popupDescription.textContent =
+        card.dataset.description;
 
-  detailJoined.textContent = card.dataset.joined;
+    detailRole.textContent =
+        card.dataset.role;
 
-  detailEducation.textContent = card.dataset.education;
+    detailFocus.textContent =
+        card.dataset.focus;
 
-  detailAbout.textContent = card.dataset.about;
+    detailJoined.textContent =
+        card.dataset.joined;
 
-  const portrait = card.querySelector(".portrait");
+    detailEducation.textContent =
+        card.dataset.education;
 
-  popupPhoto.className =
-    "popup-photo " +
-    [...portrait.classList]
-      .filter((name) => name.startsWith("portrait-"))
-      .join(" ");
+    detailAbout.textContent =
+        card.dataset.about;
 
-  popupPhoto.textContent = portrait.textContent;
 
-  popupSocials.innerHTML = card.querySelector(".socials").innerHTML;
+    const portrait =
+        card.querySelector(".portrait");
 
-  viewPageButton.href = card.dataset.page || "#";
+    popupPhoto.className =
+        "popup-photo " +
+        [...portrait.classList]
+            .filter(name =>
+                name.startsWith("portrait-")
+            )
+            .join(" ");
 
-  card.appendChild(popup);
-  card.classList.add("zoomed");
-  popup.classList.remove("hidden");
+    popupPhoto.textContent =
+        portrait.textContent;
 
-  const cardRect = card.getBoundingClientRect();
-  const viewportMargin = 20;
-  const popupLeft = Math.max(
-    viewportMargin,
-    Math.min(
-      cardRect.left,
-      window.innerWidth - viewportMargin - popup.offsetWidth,
-    ),
-  );
+    popupSocials.innerHTML =
+        card.querySelector(".socials").innerHTML;
 
-  popup.style.left = `${popupLeft - cardRect.left}px`;
+    viewPageButton.href =
+        card.dataset.page || "#";
+
+
+    card.appendChild(popup);
+    card.classList.add("zoomed");
+    popup.classList.remove("hidden");
+
+    const cardRect = card.getBoundingClientRect();
+    const viewportMargin = 20;
+    const popupLeft = Math.max(
+        viewportMargin,
+        Math.min(
+            cardRect.left,
+            window.innerWidth - viewportMargin - popup.offsetWidth
+        )
+    );
+
+    popup.style.left = `${popupLeft - cardRect.left}px`;
 }
 
-cards.forEach((card) => {
-  card.addEventListener("mouseenter", () => {
-    if (!suppressHover) {
-      openProfile(card);
+
+cards.forEach(card => {
+
+    card.addEventListener(
+        "mouseenter",
+        () => {
+            if (!suppressHover) {
+                openProfile(card);
+            }
+        }
+    );
+
+    card.addEventListener(
+        "click",
+        () => openProfile(card)
+    );
+
+    card.addEventListener(
+        "mouseleave",
+        event => {
+            if (!popup.contains(event.relatedTarget)) {
+                closeProfile();
+            }
+        }
+    );
+
+});
+
+
+closeButton.addEventListener(
+    "click",
+    event => {
+        event.stopPropagation();
+        suppressHover = true;
+        closeProfile();
     }
-  });
+);
 
-  card.addEventListener("click", () => openProfile(card));
 
-  card.addEventListener("mouseleave", (event) => {
-    if (!popup.contains(event.relatedTarget)) {
-      closeProfile();
+popup.addEventListener(
+    "mouseleave",
+    event => {
+        if (!activeCard || !activeCard.contains(event.relatedTarget)) {
+            closeProfile();
+        }
     }
-  });
-});
+);
 
-closeButton.addEventListener("click", (event) => {
-  event.stopPropagation();
-  suppressHover = true;
-  closeProfile();
-});
 
-popup.addEventListener("mouseleave", (event) => {
-  if (!activeCard || !activeCard.contains(event.relatedTarget)) {
-    closeProfile();
-  }
-});
+document.addEventListener(
+    "mousemove",
+    event => {
+        if (
+            !event.target.closest(".member-card") &&
+            !popup.contains(event.target)
+        ) {
+            suppressHover = false;
+        }
+    }
+);
 
-document.addEventListener("mousemove", (event) => {
-  if (!event.target.closest(".member-card") && !popup.contains(event.target)) {
-    suppressHover = false;
-  }
-});
 
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && activeCard) {
-    suppressHover = true;
-    closeProfile();
-  }
-});
+document.addEventListener(
+    "keydown",
+    event => {
+        if (event.key === "Escape" && activeCard) {
+            suppressHover = true;
+            closeProfile();
+        }
+    }
+);

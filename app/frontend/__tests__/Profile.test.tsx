@@ -1,4 +1,3 @@
-
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import ProfileForm from "../components/ProfileForm";
 import { api } from "../lib/auth";
@@ -154,6 +153,9 @@ describe("Profile Form", () => {
   test("saves the selected profile information", async () => {
     setup();
 
+    // Wait for the existing profile to load, otherwise it overwrites the clicks below.
+    await screen.findByText(/Go to Programs/);
+
     fireEvent.click(
       screen.getByRole("button", { name: /Build strength/i })
     );
@@ -205,21 +207,17 @@ describe("Profile Form", () => {
   });
 
   test("displays an error when saving fails", async () => {
+    setup();
+
+    // Wait for the initial load, then make saving fail.
+    await screen.findByText(/Go to Programs/);
+
     mockApi.mockImplementation((path: string, options?: any) => {
-      if (path === "/equipment") {
-        return Promise.resolve(equipment);
-      }
-
       if (options?.method === "PUT") {
-        return Promise.reject(
-          new Error("Unable to save profile")
-        );
+        return Promise.reject(new Error("Unable to save profile"));
       }
-
       return Promise.resolve(existingProfile);
     });
-
-    setup();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Save changes" })
