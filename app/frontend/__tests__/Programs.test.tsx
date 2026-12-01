@@ -1,6 +1,5 @@
-
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import ProgramLibraryPage from "../app/programs/page";
+import ProgramLibraryPage from "../app/programs/library/page";
 import { api, getToken, useAuth } from "../lib/auth";
 
 jest.mock("../lib/auth", () => ({

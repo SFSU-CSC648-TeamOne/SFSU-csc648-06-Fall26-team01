@@ -734,7 +734,6 @@ export default function ExerciseWorkout({
 
               <button
                 type="button"
-                aria-label="Count one rep"
                 className={s.btnStart}
                 onClick={() => {
                   if (needsRegression || allDone) return;
@@ -765,40 +764,26 @@ export default function ExerciseWorkout({
                         : "+1 REP"}
               </button>
 
-              <div className={s.row}>
-                {!allDone && (
-                  <>
+              {!allDone && (
+                <div className={s.row}>
                     <button
                       type="button"
-                      className={s.btnStart}
                       onClick={nextSet}
                       disabled={isTimed ? elapsed < 1000 : reps === 0}
                     >
-                      Finish sets
+                      Save set
                     </button>
 
                     <button
                       type="button"
-                      className={s.btnGhost}
                       onClick={skipSet}
                     >
                       Skip set
                     </button>
-                  </>
-                )}
+                </div>
+              )}
 
-                <button
-                  type="button"
-                  className={s.btnGhost}
-                  onClick={() => setReps((r) => Math.max(0, r - 1))}
-                  disabled={
-                    allDone || isTimed || reps === 0 || needsRegression
-                  }
-                >
-                  −1
-                </button>
-
-                <button
+              <button
                   type="button"
                   className={s.btnGhost}
                   onClick={() => {
@@ -810,8 +795,7 @@ export default function ExerciseWorkout({
                   }}
                 >
                   Reset reps
-                </button>
-              </div>
+              </button>
             </section>
 
             {saveError && (

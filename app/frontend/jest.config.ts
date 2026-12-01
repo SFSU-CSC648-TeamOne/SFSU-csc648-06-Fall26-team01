@@ -1,13 +1,13 @@
+import nextJest from "next/jest.js";
 
-/** @type {import('jest').Config} */
-const config = {
-  preset: "ts-jest",
+const createJestConfig = nextJest({ dir: "./" });
+
+export default createJestConfig({
   testEnvironment: "jsdom",
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
-  testMatch: ["**/__tests__/**/*.test.ts?(x)"],
-  moduleNameMapper: {
-    "\\.(css|less|scss|sass)$": "<rootDir>/styleMock.js",
-  },
-};
-
-module.exports = config;
+  collectCoverageFrom: [
+    "app/**/*.{ts,tsx}",
+    "components/**/*.{ts,tsx}",
+    "lib/**/*.{ts,tsx}",
+  ],
+});
