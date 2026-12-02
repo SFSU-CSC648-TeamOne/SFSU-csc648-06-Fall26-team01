@@ -37,10 +37,25 @@ type ExerciseProgressResponse = {
 type Props = {
   exerciseName: string;
   exerciseId?: number;
-
-  // Existing callers can still provide points directly.
   points?: ProgressPoint[];
   unit?: Metric;
+};
+
+const selectStyle: React.CSSProperties = {
+  display: "block",
+  width: "100%",
+  maxWidth: "360px",
+  marginTop: "8px",
+  padding: "11px 13px",
+  border: "1px solid #3b493b",
+  borderRadius: "7px",
+  backgroundColor: "#171e1b",
+  color: "#f4f5f2",
+  colorScheme: "dark",
+  fontSize: "13px",
+  fontWeight: 500,
+  cursor: "pointer",
+  outlineColor: "#b4e477",
 };
 
 function formatDate(date: string) {
@@ -199,7 +214,7 @@ export default function ExerciseProgressChart({
       try {
         const response = await api<ExerciseProgressResponse>(
           `/progress/exercises/${exerciseId}` +
-          `?observation_type=${observationType}`
+            `?observation_type=${observationType}`
         );
 
         if (!active) return;
@@ -234,7 +249,15 @@ export default function ExerciseProgressChart({
 
       {usesApi && (
         <div style={{ margin: "16px 0" }}>
-          <label htmlFor={`observation-${exerciseId}`}>
+          <label
+            htmlFor={`observation-${exerciseId}`}
+            style={{
+              display: "block",
+              color: "#aeb9b0",
+              fontSize: "12px",
+              fontWeight: 600,
+            }}
+          >
             Observation type
           </label>
 
@@ -246,11 +269,7 @@ export default function ExerciseProgressChart({
                 event.target.value as ObservationType
               )
             }
-            style={{
-              display: "block",
-              marginTop: 8,
-              padding: 8,
-            }}
+            style={selectStyle}
           >
             <option value="training">Training</option>
             <option value="benchmark">Benchmark</option>
@@ -270,7 +289,15 @@ export default function ExerciseProgressChart({
         ) : (
           <>
             <div style={{ margin: "16px 0" }}>
-              <label htmlFor={`trend-${exerciseId}`}>
+              <label
+                htmlFor={`trend-${exerciseId}`}
+                style={{
+                  display: "block",
+                  color: "#aeb9b0",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                }}
+              >
                 Performance comparison
               </label>
 
@@ -280,12 +307,7 @@ export default function ExerciseProgressChart({
                 onChange={(event) =>
                   setSelectedIndex(Number(event.target.value))
                 }
-                style={{
-                  display: "block",
-                  marginTop: 8,
-                  padding: 8,
-                  maxWidth: "100%",
-                }}
+                style={selectStyle}
               >
                 {trends.map((trend, index) => (
                   <option key={index} value={index}>
@@ -298,8 +320,7 @@ export default function ExerciseProgressChart({
             {selectedTrend && (
               <>
                 <p style={{ opacity: 0.7 }}>
-                  Actual versus prescribed{" "}
-                  {selectedTrend.metric}
+                  Actual versus prescribed {selectedTrend.metric}
                 </p>
 
                 <div style={{ margin: "16px 0" }}>
@@ -333,11 +354,7 @@ export default function ExerciseProgressChart({
                     ■ Prescribed
                   </span>
 
-                  <span
-                    style={{
-                      color: "var(--lime, #a3e635)",
-                    }}
-                  >
+                  <span style={{ color: "var(--lime, #a3e635)" }}>
                     ■ Actual
                   </span>
                 </div>
