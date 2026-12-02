@@ -21,11 +21,10 @@ from app.core.errors import (
 )
 from app.models.enums import PrescriptionStatus
 from app.models.prescription import WorkoutPrescription
-from app.models.program_instance import ProgramInstance,ProgramInstanceStatus
+from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.services.approve_adaptation import (
     ApprovedAdjustment,
     apply_approved_adaptations,
-
 )
 from app.services.prescription_adaptation import (
     analyze_prescription_adaptations,
@@ -44,13 +43,16 @@ router = APIRouter(
 
 class PlannedPrescriptionOut(BaseModel):
     id: int
+    # Needed to apply an approved change to the rest of the program.
+    # Empty for older prescriptions that were not created from an enrollment.
+    program_instance_id: int | None = None
     program_slug: str
     program_week: int
     program_day: int
     set_count: int
     engine_version: str
 
-# response models for GET /adaptations/planned-schedules
+
 class ScheduledSetOut(BaseModel):
     id: int
     exercise_id: int
@@ -61,12 +63,14 @@ class ScheduledSetOut(BaseModel):
     load_basis: str
     is_optional: bool
 
+
 class ScheduledPrescriptionOut(BaseModel):
     id: int
     program_slug: str
     program_week: int
     program_day: int
     sets: list[ScheduledSetOut]
+
 
 class AdaptationDecisionOut(BaseModel):
     action: Literal[
@@ -226,6 +230,7 @@ def get_planned_prescriptions(
     return [
         PlannedPrescriptionOut(
             id=prescription.id,
+            program_instance_id=prescription.program_instance_id,
             program_slug=prescription.program_slug,
             program_week=prescription.program_week,
             program_day=prescription.program_day,
@@ -235,7 +240,7 @@ def get_planned_prescriptions(
         for prescription in prescriptions
     ]
 
-# the active plan with every prescribed set (used by the workout page)
+
 @router.get(
     "/planned-schedule",
     response_model=list[ScheduledPrescriptionOut],
@@ -245,11 +250,13 @@ def get_planned_schedule(
     db: DbSession,
     program: Annotated[str, Query(min_length=1, max_length=20)],
 ):
-    # The active plan for one program, with every prescribed set.
+    """The active plan for one program, with every prescribed set.
 
-    # the workout page uses it to show the current targets (including
-    # approved adjustments) and to link each logged set to its
-    # prescription, which the adaptive engine reads
+    The workout page uses it to show the current targets (including
+    approved adjustments) and to link each logged set to its
+    prescription, which the adaptive engine reads.
+    """
+
     statement = (
         select(WorkoutPrescription)
         .join(
@@ -298,6 +305,7 @@ def get_planned_schedule(
         )
         for prescription in db.scalars(statement).all()
     ]
+
 
 # --------------------------------------------------
 # Read-only recommendations
