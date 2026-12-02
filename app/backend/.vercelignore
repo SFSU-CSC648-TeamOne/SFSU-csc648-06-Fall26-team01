@@ -5,6 +5,9 @@
 venv/
 .venv/
 .env
+# Keep requirements.txt as the deployment dependency manifest; this file only
+# contains local Black configuration and Vercel may otherwise select it first.
+pyproject.toml
 __pycache__/
 tests/
 scripts/

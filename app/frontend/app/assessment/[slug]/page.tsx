@@ -59,9 +59,7 @@ export default function ProgramAssessmentPage() {
 
     Promise.all([
       api<Test[]>(`/program-baselines/tests?program=${slug}`),
-      api<Baseline | null>(
-        `/program-baselines/latest?program=${slug}`
-      ),
+      api<Baseline | null>(`/program-baselines/latest?program=${slug}`),
     ])
       .then(([testList, latest]) => {
         setTests(testList);
@@ -69,9 +67,7 @@ export default function ProgramAssessmentPage() {
       })
       .catch((err) => {
         setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load assessment."
+          err instanceof Error ? err.message : "Unable to load assessment."
         );
       })
       .finally(() => setLoading(false));
@@ -125,6 +121,7 @@ export default function ProgramAssessmentPage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     if (!complete || saving || !program) return;
 
     setSaving(true);
@@ -151,9 +148,7 @@ export default function ProgramAssessmentPage() {
       setPrevious(record);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to save baseline."
+        err instanceof Error ? err.message : "Failed to save baseline."
       );
     } finally {
       setSaving(false);
@@ -201,8 +196,8 @@ export default function ProgramAssessmentPage() {
         </h1>
 
         <p className={s.lead}>
-          {program.fullName}. Complete each test with controlled
-          technique and record your actual performance.
+          {program.fullName}. Complete each test with controlled technique
+          and record your actual performance.
         </p>
 
         {error && (
@@ -212,37 +207,64 @@ export default function ProgramAssessmentPage() {
         )}
 
         {saved ? (
-          <section className={s.card}>
+          <section
+            className={s.card}
+            style={{
+              width: "100%",
+              boxSizing: "border-box",
+              padding: 32,
+              marginTop: 28,
+              borderRadius: 18,
+            }}
+          >
             <p className={s.kicker}>Baseline saved</p>
 
             <h2>Assessment complete</h2>
 
-            {saved.results.map((result) => {
-              const test = tests.find(
-                (item) => item.id === result.exercise_id
-              );
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gap: 16,
+                marginTop: 24,
+              }}
+            >
+              {saved.results.map((result) => {
+                const test = tests.find(
+                  (item) => item.id === result.exercise_id
+                );
 
-              return (
-                <p key={result.exercise_id}>
-                  <strong>{test?.name ?? result.exercise_id}</strong>
-                  {" — "}
-                  {result.value} {test?.metric ?? "reps"}
-                  {result.load_kg !== null &&
-                    ` at ${result.load_kg} kg`}
-                </p>
-              );
-            })}
+                return (
+                  <div
+                    key={result.exercise_id}
+                    style={{
+                      padding: 20,
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      borderRadius: 12,
+                      background: "rgba(255,255,255,0.025)",
+                    }}
+                  >
+                    <strong>
+                      {test?.name ?? result.exercise_id}
+                    </strong>
 
-            <p className={s.muted}>
-              Your baseline has been saved. Personalized sets and
-              reps will be connected in the next implementation section.
+                    <p style={{ marginTop: 10 }}>
+                      {result.value} {test?.metric ?? "reps"}
+                      {result.load_kg !== null &&
+                        ` at ${result.load_kg} kg`}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className={s.muted} style={{ marginTop: 24 }}>
+              Your baseline has been saved. Personalized sets and reps
+              will be connected in the next implementation section.
             </p>
 
             <div className={s.actions}>
-              <Link
-                href={`/programs/${program.slug}`}
-                className={s.btn}
-              >
+              <Link href={`/programs/${program.slug}`} className={s.btn}>
                 View program ↗
               </Link>
 
@@ -257,28 +279,55 @@ export default function ProgramAssessmentPage() {
         ) : loading ? (
           <p className={s.muted}>Loading assessment...</p>
         ) : previous ? (
-          <section className={s.card}>
+          <section
+            className={s.card}
+            style={{
+              width: "100%",
+              boxSizing: "border-box",
+              padding: 32,
+              marginTop: 28,
+              borderRadius: 18,
+            }}
+          >
             <p className={s.kicker}>Existing baseline</p>
 
             <h2>Starting point recorded</h2>
 
             <p className={s.muted}>
-              You have already completed an initial assessment
-              for this program.
+              You have already completed an initial assessment for this
+              program.
             </p>
 
-            <div className={s.list}>
+            <div
+              className={s.list}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gap: 16,
+                marginTop: 24,
+              }}
+            >
               {previous.results.map((result) => {
                 const test = tests.find(
                   (item) => item.id === result.exercise_id
                 );
 
                 return (
-                  <div key={result.exercise_id} className={s.row}>
+                  <div
+                    key={result.exercise_id}
+                    className={s.row}
+                    style={{
+                      padding: 20,
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      borderRadius: 12,
+                      background: "rgba(255,255,255,0.025)",
+                    }}
+                  >
                     <span className={s.rowTitle}>
                       <strong>
                         {test?.name ?? result.exercise_id}
                       </strong>
+
                       <small>
                         {result.value} {test?.metric ?? "reps"}
                         {result.load_kg !== null &&
@@ -290,11 +339,8 @@ export default function ProgramAssessmentPage() {
               })}
             </div>
 
-            <div className={s.actions}>
-              <Link
-                href={`/programs/${program.slug}`}
-                className={s.btn}
-              >
+            <div className={s.actions} style={{ marginTop: 28 }}>
+              <Link href={`/programs/${program.slug}`} className={s.btn}>
                 View program ↗
               </Link>
 
@@ -313,7 +359,17 @@ export default function ProgramAssessmentPage() {
         ) : (
           <form className={s.form} onSubmit={submit}>
             {tests.map((test, index) => (
-              <section key={test.id} className={s.card}>
+              <section
+                key={test.id}
+                className={s.card}
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: 28,
+                  borderRadius: 16,
+                  marginTop: 18,
+                }}
+              >
                 <p className={s.kicker}>
                   Test {String(index + 1).padStart(2, "0")}
                 </p>
@@ -337,20 +393,13 @@ export default function ProgramAssessmentPage() {
                     required
                     value={values[test.id]?.value ?? ""}
                     onChange={(event) =>
-                      update(
-                        test.id,
-                        "value",
-                        event.target.value
-                      )
+                      update(test.id, "value", event.target.value)
                     }
                   />
                 </div>
 
                 {test.weighted && (
-                  <div
-                    className={s.field}
-                    style={{ marginTop: 16 }}
-                  >
+                  <div className={s.field} style={{ marginTop: 16 }}>
                     <label htmlFor={`${test.id}-load`}>
                       Load used (kg)
                     </label>
@@ -365,11 +414,7 @@ export default function ProgramAssessmentPage() {
                       required
                       value={values[test.id]?.load_kg ?? ""}
                       onChange={(event) =>
-                        update(
-                          test.id,
-                          "load_kg",
-                          event.target.value
-                        )
+                        update(test.id, "load_kg", event.target.value)
                       }
                     />
                   </div>
@@ -381,6 +426,7 @@ export default function ProgramAssessmentPage() {
               type="submit"
               className={s.btn}
               disabled={!complete || saving}
+              style={{ marginTop: 24 }}
             >
               {saving ? "Saving..." : "Save initial assessment ↗"}
             </button>

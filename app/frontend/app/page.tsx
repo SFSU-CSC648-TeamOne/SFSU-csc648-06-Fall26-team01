@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import ModelViewer from "./about/ModelViewer";
 import WorkoutMain from "../components/WorkoutMain";
@@ -40,14 +41,53 @@ const features = [
 ];
 
 export default function HomePage() {
+ 
+useEffect(() => {
+  const root = document.querySelector(".site");
+
+  if (!root) return;
+
+  // Enable the CSS reveal animations.
+  root.classList.add("reveal-ready");
+
+  const elements = root.querySelectorAll("[data-reveal]");
+
+  if (!("IntersectionObserver" in window)) {
+    elements.forEach((element) => {
+      element.classList.add("is-visible");
+    });
+    return;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    {
+      threshold: 0.12,
+      rootMargin: "0px 0px -40px 0px",
+    }
+  );
+
+  elements.forEach((element) => observer.observe(element));
+
+  return () => observer.disconnect();
+}, []);
+
+
   return (
     <main className="site">
       {/* SHARED HAMBURGER NAVIGATION */}
       <Navbar actions={<LandingAuthButtons />} />
 
-      {/* HERO: First thing visitors see. Explains Ascenda and gives them somewhere to go or look at I guess */}
+      {/* HERO */}
       <section className="hero">
-        <div className="hero-copy">
+        <div className="hero-copy" data-reveal="left">
           <div className="eyebrow">
             <span className="status-dot" />
             ADAPTIVE FITNESS PLATFORM
@@ -76,8 +116,8 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* PRODUCT PREVIEW: A mock workout screen to give visitors a quick look at the app. NO LARPING*/}
-        <div className="hero-product">
+        {/* PRODUCT PREVIEW */}
+        <div className="hero-product" data-reveal="right">
           <div className="product-window">
             <div className="window-top">
               <div className="window-dots">
@@ -140,23 +180,27 @@ export default function HomePage() {
         </div>
       </section>
 
-       {/* INTRO: Short explanation of what Ascenda is trying to do, can be changed to liking or not*/}
+      {/* INTRO */}
       <section className="intro">
-        <span className="section-number">01 — ASCENDA</span>
-        <h2>
+        <span className="section-number" data-reveal>
+          01 — ASCENDA
+        </span>
+
+        <h2 data-reveal="up">
           FITNESS SHOULD
           <br />
           <span>ADAPT TO YOU.</span>
         </h2>
-        <p>
+
+        <p data-reveal="up">
           Real schedules change. Equipment availability changes. Your training
           shouldn't have to completely fall apart when they do.
         </p>
       </section>
 
-       {/* FEATURE CARDS: Map over the features array and make each card open its own page, could add photos to it idk maybe*/}
+      {/* FEATURES */}
       <section className="features" id="features">
-        <div className="section-heading">
+        <div className="section-heading" data-reveal>
           <span>02 — FEATURES</span>
           <p>FIVE PARTS OF THE ASCENDA EXPERIENCE</p>
         </div>
@@ -168,6 +212,7 @@ export default function HomePage() {
               className="feature"
               key={feature.number}
               aria-label={`Open ${feature.title}`}
+              data-reveal="up"
             >
               <span className="feature-number">{feature.number}</span>
               <h3>{feature.title}</h3>
@@ -180,9 +225,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* EXERCISE CATALOG: Shows the reusable search component so users can find exercises/workouts. */}
+      {/* EXERCISE CATALOG */}
       <section className="catalog" id="catalog">
-        <div className="catalog-copy">
+        <div className="catalog-copy" data-reveal="left">
           <span className="section-number">03 — WORKOUT SEARCH</span>
           <h2>
             FIND THE
@@ -198,14 +243,14 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="catalog-ui">
+        <div className="catalog-ui" data-reveal="right">
           <WorkoutMain />
         </div>
       </section>
 
-      {/* EXERCISE LAB: Combines the 3D model viewer with video demos section here */}
+      {/* EXERCISE LAB */}
       <section className="exercise-lab" id="exercise-lab">
-        <div className="lab-heading">
+        <div className="lab-heading" data-reveal="up">
           <span className="section-number">
             04 — INTERACTIVE EXERCISE LAB
           </span>
@@ -220,7 +265,7 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="lab-grid">
+        <div className="lab-grid" data-reveal="up">
           <div className="viewer-panel">
             <div className="lab-panel-top">
               <span>3D MODEL VIEWER</span>
@@ -270,9 +315,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ADAPTIVE TRAINING: Shows how a workout can be shortened while keeping the IMPORTANT CORE workouts*/}
+      {/* ADAPTIVE TRAINING */}
       <section className="adaptive" id="adaptive">
-        <div className="adaptive-copy">
+        <div className="adaptive-copy" data-reveal="left">
           <span className="section-number">05 — ADAPTIVE TRAINING</span>
           <h2>
             LESS TIME?
@@ -289,7 +334,7 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="adaptive-ui">
+        <div className="adaptive-ui" data-reveal="right">
           <div className="available">
             <span>AVAILABLE TIME</span>
             <strong>35 MIN</strong>
@@ -321,9 +366,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* WORKOUT HISTORY: Preview of the stats users can use to track their training LOOKS GOOD TO ME!*/}
+      {/* WORKOUT HISTORY */}
       <section className="progress" id="history">
-        <div className="progress-copy">
+        <div className="progress-copy" data-reveal="left">
           <span className="section-number">06 — WORKOUT HISTORY</span>
           <h2>
             SEE YOUR
@@ -339,7 +384,7 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="progress-card">
+        <div className="progress-card" data-reveal="right">
           <div className="progress-card-top">
             <span>TRAINING HISTORY</span>
             <span>EXAMPLE</span>
@@ -370,8 +415,8 @@ export default function HomePage() {
         </div>
       </section>
 
-       {/* FINAL CALL TO ACTION: Last nudge for visitors to create an account pls just create an acc*/}
-      <section className="final">
+      {/* FINAL CALL TO ACTION */}
+      <section className="final" data-reveal="up">
         <div className="final-glow" />
         <span className="section-number">ASCENDA</span>
         <h2>
@@ -385,7 +430,7 @@ export default function HomePage() {
         </Link>
       </section>
 
-      {/* FOOTER: Basic site branding and a link to the team page, LOOKS GOOD TO ME! */}
+      {/* FOOTER */}
       <footer>
         <Link href="/" className="logo">
           <span className="logo-symbol">A</span>
