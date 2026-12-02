@@ -1,6 +1,7 @@
 
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Named = { id: number; name: string };
@@ -145,6 +146,13 @@ export default function WorkoutsPage() {
   return (
     <main className="workouts-page">
       <div className="page-container">
+        <nav className="page-navigation" aria-label="Page navigation">
+          <Link href="/" className="home-link">
+            <span aria-hidden="true">←</span>
+            Back to Home
+          </Link>
+        </nav>
+
         <header className="page-header">
           <div className="eyebrow">
             <span className="status-dot" />
@@ -378,7 +386,16 @@ export default function WorkoutsPage() {
 
         <footer className="page-footer">
           <span>ASCENDA / TRAIN WITH PURPOSE</span>
-          <span>WORKOUT DATA FROM WGER</span>
+
+          <a
+            href="https://wger.de/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="wger-button"
+          >
+            WORKOUT DATA FROM WGER
+            <span aria-hidden="true">↗</span>
+          </a>
         </footer>
       </div>
 
@@ -394,6 +411,32 @@ export default function WorkoutsPage() {
           width: 100%;
           max-width: 1120px;
           margin: 0 auto;
+        }
+
+        .page-navigation {
+          margin-bottom: 30px;
+        }
+
+        .home-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          color: #b4e477;
+          text-decoration: none;
+          font-size: 13px;
+          font-weight: 700;
+          transition: color 160ms ease, transform 160ms ease;
+        }
+
+        .home-link:hover {
+          color: #d0f59e;
+          transform: translateX(-3px);
+        }
+
+        .home-link:focus-visible {
+          outline: 2px solid #b4e477;
+          outline-offset: 5px;
+          border-radius: 3px;
         }
 
         .page-header {
@@ -804,6 +847,7 @@ export default function WorkoutsPage() {
         .page-footer {
           display: flex;
           justify-content: space-between;
+          align-items: center;
           gap: 12px;
           margin-top: 60px;
           padding-top: 20px;
@@ -812,6 +856,43 @@ export default function WorkoutsPage() {
           font-family: monospace;
           font-size: 10px;
           letter-spacing: 1px;
+        }
+
+        .wger-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          padding: 11px 16px;
+          border: 1px solid #b4e477;
+          border-radius: 6px;
+          background: transparent;
+          color: #b4e477;
+          text-decoration: none;
+          font-family: inherit;
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 1px;
+          cursor: pointer;
+          transition:
+            background 180ms ease,
+            color 180ms ease,
+            transform 180ms ease;
+        }
+
+        .wger-button:hover {
+          background: #b4e477;
+          color: #172016;
+          transform: translateY(-2px);
+        }
+
+        .wger-button:focus-visible {
+          outline: 2px solid #b4e477;
+          outline-offset: 4px;
+        }
+
+        .wger-button span {
+          font-size: 15px;
         }
 
         @media (max-width: 700px) {
@@ -843,6 +924,7 @@ export default function WorkoutsPage() {
 
           .page-footer {
             flex-direction: column;
+            align-items: flex-start;
           }
         }
       `}</style>
