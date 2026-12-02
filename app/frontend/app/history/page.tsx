@@ -80,121 +80,119 @@ function MovementGroupCard({
   group: MovementGroupProgress;
 }) {
   const trend = getTrend(group.change_pct);
-  const ringProgress =
-    group.change_pct === null
-      ? 0
-      : Math.min(Math.abs(group.change_pct), 100);
+
+  const name = group.name.toLowerCase();
+
+  const colors = name.includes("push")
+    ? { accent: "#4CD6A0", bg: "rgba(76,214,160,0.12)" }
+    : name.includes("pull")
+      ? { accent: "#8B9DFF", bg: "rgba(139,157,255,0.12)" }
+      : name.includes("leg")
+        ? { accent: "#E9B46D", bg: "rgba(233,180,109,0.12)" }
+        : name.includes("core")
+          ? { accent: "#C99BEF", bg: "rgba(201,155,239,0.12)" }
+          : { accent: "#8B9DFF", bg: "rgba(139,157,255,0.12)" };
+
+  const isPositive = group.change_pct !== null && group.change_pct > 0;
+  const isNegative = group.change_pct !== null && group.change_pct < 0;
 
   return (
     <article
       style={{
-        background: "#171A20",
-        border: "1px solid #292E37",
-        borderRadius: "22px",
-        padding: "22px",
+        background: colors.bg,
+        border: `1px solid ${colors.accent}35`,
+        borderRadius: "26px",
+        padding: "24px",
+        minWidth: 0,
         display: "flex",
         flexDirection: "column",
-        alignItems: "center",
-        gap: "12px",
-        minWidth: 0,
+        gap: "14px",
+        transition: "transform 0.2s ease, border-color 0.2s ease",
       }}
     >
-      <div
-        style={{
-          width: "150px",
-          height: "150px",
-          borderRadius: "50%",
-          padding: "9px",
-          background:
-            group.change_pct === null
-              ? "conic-gradient(#424750 0deg, #424750 360deg)"
-              : `conic-gradient(${trend.color} ${
-                  ringProgress * 3.6
-                }deg, #30343B ${ringProgress * 3.6}deg 360deg)`,
-        }}
-      >
-        <div
-          style={{
-            height: "100%",
-            width: "100%",
-            borderRadius: "50%",
-            background: "#171A20",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: "4px",
-          }}
-        >
-          <strong
-            style={{
-              fontSize: "25px",
-              color: trend.color,
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {formatChange(group.change_pct)}
-          </strong>
-          <span style={{ color: "#9CA3AF", fontSize: "11px" }}>
-            PERFORMANCE
-          </span>
-        </div>
+      <div style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+      }}>
+        <span style={{
+          color: colors.accent,
+          fontSize: "13px",
+          fontWeight: 800,
+          letterSpacing: "1.5px",
+          textTransform: "uppercase",
+        }}>
+          {group.name}
+        </span>
+
+        <span style={{
+          color: colors.accent,
+          fontSize: "22px",
+        }}>
+          {isPositive ? "↗" : isNegative ? "↘" : "•"}
+        </span>
       </div>
 
-      <h2
-        style={{
-          color: "#F4F4F5",
-          fontSize: "19px",
-          fontWeight: 700,
-          margin: 0,
-          textAlign: "center",
-        }}
-      >
-        {group.name}
-      </h2>
-
-      <span
-        style={{
+      <div>
+        <strong style={{
+          fontSize: "36px",
           color: trend.color,
-          background: trend.background,
-          borderRadius: "20px",
-          padding: "5px 12px",
-          fontSize: "12px",
-          fontWeight: 600,
-        }}
-      >
-        {trend.label}
-      </span>
+          fontWeight: 800,
+          fontVariantNumeric: "tabular-nums",
+        }}>
+          {formatChange(group.change_pct)}
+        </strong>
 
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          gap: "14px",
-          flexWrap: "wrap",
-          color: "#A1A1AA",
+        <p style={{
+          color: trend.color,
           fontSize: "12px",
-          textAlign: "center",
-        }}
-      >
-        <span>{group.exercise_count} exercises</span>
-        <span>{group.observation_count} observations</span>
+          fontWeight: 700,
+          margin: "5px 0 0",
+        }}>
+          {trend.label}
+        </p>
       </div>
 
-      <span style={{ color: "#777F8D", fontSize: "11px" }}>
+      <div style={{
+        display: "flex",
+        gap: "8px",
+        flexWrap: "wrap",
+      }}>
+        <span style={{
+          background: "#171A20",
+          color: "#D1D5DB",
+          borderRadius: "20px",
+          padding: "7px 11px",
+          fontSize: "11px",
+        }}>
+          {group.exercise_count} exercises
+        </span>
+
+        <span style={{
+          background: "#171A20",
+          color: "#D1D5DB",
+          borderRadius: "20px",
+          padding: "7px 11px",
+          fontSize: "11px",
+        }}>
+          {group.observation_count} observations
+        </span>
+      </div>
+
+      <span style={{
+        color: "#A1A1AA",
+        fontSize: "11px",
+      }}>
         {getConfidenceLabel(group.confidence)}
       </span>
 
       {group.explanation && (
-        <p
-          style={{
-            color: "#9CA3AF",
-            fontSize: "12px",
-            lineHeight: 1.5,
-            textAlign: "center",
-            margin: 0,
-          }}
-        >
+        <p style={{
+          color: "#A1A1AA",
+          fontSize: "12px",
+          lineHeight: 1.5,
+          margin: 0,
+        }}>
           {group.explanation}
         </p>
       )}
