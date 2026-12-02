@@ -182,16 +182,7 @@ export default function ProgramAssessmentPage() {
     <main className={s.page}>
       <Navbar />
 
-      <div
-        className={s.wrap}
-        style={{
-          width: "100%",
-          maxWidth: 1180,
-          margin: "0 auto",
-          padding: "32px 28px 80px",
-          boxSizing: "border-box",
-        }}
-      >
+      <div className={`${s.wrap} ${s.assessmentWrap}`}>
         <Link href="/assessment" className={s.muted}>
           ← All assessments
         </Link>
