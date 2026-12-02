@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -28,11 +29,13 @@ type Exercise = {
 
 type WorkoutDetail = Workout & { exercises: Exercise[] };
 
-async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`/api${path}`);
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`/api${path}`, { signal });
+
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }
+
   return (await response.json()) as T;
 }
 
@@ -42,71 +45,80 @@ export default function WorkoutMain() {
   const [difficulty, setDifficulty] = useState("");
   const [maxMinutes, setMaxMinutes] = useState("");
   const [search, setSearch] = useState("");
+
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [details, setDetails] = useState<Record<number, WorkoutDetail>>({});
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
-  const [loading, setLoading] = useState(false);
-  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [loadingDetails, setLoadingDetails] = useState<Record<number, boolean>>(
+    {},
+  );
+  const [detailErrors, setDetailErrors] = useState<Record<number, string>>({});
+
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Load available muscle groups.
   useEffect(() => {
-    get<Named[]>("/muscle-groups")
+    const controller = new AbortController();
+
+    get<Named[]>("/muscle-groups", controller.signal)
       .then(setMuscles)
-      .catch((reason) => setError(String(reason)));
+      .catch((reason) => {
+        if (reason instanceof Error && reason.name !== "AbortError") {
+          setError("Unable to load muscle group filters.");
+        }
+      });
+
+    return () => controller.abort();
   }, []);
 
+  // Load workouts on page entry and whenever a filter changes.
   useEffect(() => {
-    const term = search.trim();
-    if (!term) {
-      setWorkouts([]);
-      setDetails({});
-      setExpanded({});
-      setLoading(false);
-      setLoadingDetails(false);
+    const controller = new AbortController();
+
+    async function loadWorkouts() {
+      setLoading(true);
       setError("");
-      return;
+
+      const params = new URLSearchParams({ limit: "100" });
+
+      if (muscle) params.set("muscle", muscle);
+      if (difficulty) params.set("difficulty", difficulty);
+      if (maxMinutes) params.set("max_minutes", maxMinutes);
+
+      try {
+        const page = await get<{ items: Workout[]; total: number }>(
+          `/workout-sessions?${params}`,
+          controller.signal,
+        );
+
+        setWorkouts(page.items);
+      } catch (reason) {
+        if (reason instanceof Error && reason.name !== "AbortError") {
+          setError(reason.message);
+          setWorkouts([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
     }
 
-    const params = new URLSearchParams({ limit: "100" });
-    if (muscle) params.set("muscle", muscle);
-    if (difficulty) params.set("difficulty", difficulty);
-    if (maxMinutes) params.set("max_minutes", maxMinutes);
+    loadWorkouts();
 
-    const timeout = window.setTimeout(() => {
-      setLoading(true);
-      setLoadingDetails(true);
-      setError("");
+    return () => controller.abort();
+  }, [muscle, difficulty, maxMinutes]);
 
-      get<{ items: Workout[]; total: number }>(`/workout-sessions?${params}`)
-        .then(async (page) => {
-          setWorkouts(page.items);
-          const loadedDetails = await Promise.all(
-            page.items.map((workout) =>
-              get<WorkoutDetail>(`/workout-sessions/${workout.id}`),
-            ),
-          );
-          setDetails(
-            Object.fromEntries(
-              loadedDetails.map((detail) => [detail.id, detail]),
-            ),
-          );
-        })
-        .catch((reason) => setError(String(reason)))
-        .finally(() => {
-          setLoading(false);
-          setLoadingDetails(false);
-        });
-    }, 250);
-
-    return () => window.clearTimeout(timeout);
-  }, [difficulty, maxMinutes, muscle, search]);
-
+  // Search the workout information and any exercise details already opened.
   const filteredWorkouts = useMemo(() => {
     const term = search.trim().toLowerCase();
+
     if (!term) return workouts;
 
     return workouts.filter((workout) => {
       const detail = details[workout.id];
+
       const searchableText = [
         workout.name,
         workout.program_name,
@@ -124,22 +136,60 @@ export default function WorkoutMain() {
     });
   }, [details, search, workouts]);
 
-  function toggleExpanded(id: number) {
-    setExpanded((current) => ({ ...current, [id]: !current[id] }));
+  async function toggleExpanded(id: number) {
+    if (expanded[id]) {
+      setExpanded((current) => ({ ...current, [id]: false }));
+      return;
+    }
+
+    setExpanded((current) => ({ ...current, [id]: true }));
+
+    // Reuse details already fetched for this workout.
+    if (details[id] || loadingDetails[id]) return;
+
+    setLoadingDetails((current) => ({ ...current, [id]: true }));
+    setDetailErrors((current) => ({ ...current, [id]: "" }));
+
+    try {
+      const detail = await get<WorkoutDetail>(`/workout-sessions/${id}`);
+
+      setDetails((current) => ({
+        ...current,
+        [id]: detail,
+      }));
+    } catch (reason) {
+      setDetailErrors((current) => ({
+        ...current,
+        [id]:
+          reason instanceof Error
+            ? reason.message
+            : "Unable to load exercises.",
+      }));
+    } finally {
+      setLoadingDetails((current) => ({ ...current, [id]: false }));
+    }
   }
 
+  function clearFilters() {
+    setMuscle("");
+    setDifficulty("");
+    setMaxMinutes("");
+    setSearch("");
+  }
+
+  const hasFilters = Boolean(muscle || difficulty || maxMinutes || search);
+
   return (
-    <>
-      <div className={`catalog-top ${styles.catalogTop}`}>
-        <label className="search">
-          <span>⌕</span>
+    <section className={styles.catalog}>
+      <div className={styles.catalogTop}>
+        <label className={styles.search}>
+          <span aria-hidden="true">⌕</span>
           <input
-            className={styles.searchInput}
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search exercises..."
-            aria-label="Search workouts and exercises"
+            placeholder="Search workouts..."
+            aria-label="Search workouts"
           />
         </label>
 
@@ -149,14 +199,14 @@ export default function WorkoutMain() {
             value={muscle}
             onChange={(event) => setMuscle(event.target.value)}
           >
-            <option value="">MUSCLE GROUP</option>
+            <option value="">All muscle groups</option>
             {muscles.map((item) => (
               <option key={item.id} value={item.name}>
-                {item.name.toUpperCase()}
+                {item.name}
               </option>
             ))}
           </select>
-          <span>⌄</span>
+          <span aria-hidden="true">⌄</span>
         </label>
 
         <label className={styles.catalogFilter}>
@@ -165,11 +215,11 @@ export default function WorkoutMain() {
             value={difficulty}
             onChange={(event) => setDifficulty(event.target.value)}
           >
-            <option value="">DIFFICULTY</option>
-            <option value="beginner">BEGINNER</option>
-            <option value="intermediate">INTERMEDIATE</option>
+            <option value="">All levels</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
           </select>
-          <span>⌄</span>
+          <span aria-hidden="true">⌄</span>
         </label>
 
         <label className={styles.catalogFilter}>
@@ -178,76 +228,195 @@ export default function WorkoutMain() {
             value={maxMinutes}
             onChange={(event) => setMaxMinutes(event.target.value)}
           >
-            <option value="">LENGTH</option>
-            <option value="15">UP TO 15 MIN</option>
-            <option value="30">UP TO 30 MIN</option>
-            <option value="45">UP TO 45 MIN</option>
-            <option value="60">UP TO 60 MIN</option>
+            <option value="">Any length</option>
+            <option value="15">Up to 15 min</option>
+            <option value="30">Up to 30 min</option>
+            <option value="45">Up to 45 min</option>
+            <option value="60">Up to 60 min</option>
           </select>
-          <span>⌄</span>
+          <span aria-hidden="true">⌄</span>
         </label>
+
+        {hasFilters && (
+          <button
+            className={styles.clearButton}
+            type="button"
+            onClick={clearFilters}
+          >
+            Clear
+          </button>
+        )}
       </div>
 
-      {error && <p className={`${styles.message} ${styles.error}`}>{error}</p>}
-      {loading && <p className={styles.message}>LOADING WORKOUTS...</p>}
-      {!loading && !loadingDetails && filteredWorkouts.length === 0 && (
-        <p className={styles.message}>NO MATCHING WORKOUTS.</p>
+      <div className={styles.catalogSummary}>
+        <span>WORKOUT LIBRARY</span>
+        <span>
+          {loading ? "LOADING..." : `${filteredWorkouts.length} RESULTS`}
+        </span>
+      </div>
+
+      {error && (
+        <p className={`${styles.message} ${styles.error}`} role="alert">
+          {error}
+        </p>
       )}
 
-      <div className="exercise-table">
+      {loading && (
+        <p className={styles.message} role="status">
+          Loading workouts...
+        </p>
+      )}
+
+      {!loading && !error && filteredWorkouts.length === 0 && (
+        <div className={styles.emptyState}>
+          <span aria-hidden="true">⌕</span>
+          <strong>No matching workouts</strong>
+          <p>Try another search or adjust your filters.</p>
+          {hasFilters && (
+            <button type="button" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className={styles.workoutList}>
         {filteredWorkouts.map((workout, index) => {
           const detail = details[workout.id];
-          const isExpanded = expanded[workout.id];
+          const isExpanded = Boolean(expanded[workout.id]);
+          const isBeginner =
+            workout.difficulty.toLowerCase() === "beginner";
 
           return (
-            <div className={styles.exerciseGroup} key={workout.id}>
+            <article className={styles.workoutCard} key={workout.id}>
               <button
-                className={`exercise ${styles.exerciseWorkout}`}
+                className={styles.workoutButton}
                 type="button"
                 onClick={() => toggleExpanded(workout.id)}
                 aria-expanded={isExpanded}
               >
-                <span className="exercise-index">
+                <span className={styles.workoutNumber}>
                   {String(index + 1).padStart(2, "0")}
                 </span>
-                <span className="exercise-title">
+
+                <span className={styles.workoutInfo}>
+                  <span className={styles.programName}>
+                    {workout.program_name || "ASCENDA WORKOUT"}
+                  </span>
                   <strong>{workout.name}</strong>
-                  <small>
-                    {workout.muscle_groups.join(" · ") || "FULL BODY"}
-                  </small>
+                  <span className={styles.muscleNames}>
+                    {workout.muscle_groups.join(" · ") || "Full body"}
+                  </span>
                 </span>
-                <span>{workout.difficulty.toUpperCase()}</span>
-                <span>
-                  {String(workout.total_minutes).padStart(2, "0")} MIN
+
+                <span
+                  className={`${styles.difficulty} ${
+                    isBeginner ? styles.beginner : styles.intermediate
+                  }`}
+                >
+                  {workout.difficulty}
                 </span>
-                <b className="core">
-                  {isExpanded ? "HIDE" : `${workout.exercise_count} EX`}
-                </b>
+
+                <span className={styles.duration}>
+                  {workout.total_minutes} MIN
+                </span>
+
+                <span className={styles.exerciseCount}>
+                  {workout.exercise_count} EX
+                </span>
+
+                <span className={styles.expandIcon} aria-hidden="true">
+                  {isExpanded ? "−" : "+"}
+                </span>
               </button>
 
-              {isExpanded && detail && (
-                <div className={styles.exerciseSubitems}>
-                  {detail.exercises.map((exercise, exerciseIndex) => (
-                    <div className={styles.exerciseSubitem} key={exercise.id}>
-                      <span>{`${index + 1}.${exerciseIndex + 1}`}</span>
-                      <strong>{exercise.name}</strong>
-                      <small>
-                        {exercise.role.toUpperCase()} ·{" "}
-                        {exercise.primary_muscles.join(", ") || "FULL BODY"}
-                      </small>
+              {isExpanded && (
+                <div className={styles.exerciseDetails}>
+                  <div className={styles.detailHeading}>
+                    <span>WORKOUT BREAKDOWN</span>
+                    {detail && (
+                      <span>{detail.exercises.length} EXERCISES</span>
+                    )}
+                  </div>
+
+                  {loadingDetails[workout.id] && (
+                    <p className={styles.detailMessage}>
+                      Loading exercises...
+                    </p>
+                  )}
+
+                  {detailErrors[workout.id] && (
+                    <div className={styles.detailError} role="alert">
+                      {detailErrors[workout.id]}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetails((current) => {
+                            const next = { ...current };
+                            delete next[workout.id];
+                            return next;
+                          });
+                          setExpanded((current) => ({
+                            ...current,
+                            [workout.id]: false,
+                          }));
+                        }}
+                      >
+                        Close and retry
+                      </button>
+                    </div>
+                  )}
+
+                  {detail?.exercises.map((exercise, exerciseIndex) => (
+                    <div
+                      className={styles.exerciseRow}
+                      key={exercise.id}
+                    >
+                      <span className={styles.exerciseNumber}>
+                        {String(exerciseIndex + 1).padStart(2, "0")}
+                      </span>
+
+                      <span className={styles.exerciseInfo}>
+                        <strong>{exercise.name}</strong>
+                        <small>
+                          {exercise.role}
+                          {exercise.primary_muscles.length
+                            ? ` · ${exercise.primary_muscles.join(", ")}`
+                            : ""}
+                        </small>
+                        <small>
+                          {exercise.equipment.length
+                            ? exercise.equipment.join(", ")
+                            : "Equipment not specified"}
+                        </small>
+                      </span>
+
+                      <span className={styles.setsReps}>
+                        {exercise.sets != null && exercise.reps != null
+                          ? `${exercise.sets} × ${exercise.reps}`
+                          : exercise.minutes != null
+                            ? `${exercise.minutes} MIN`
+                            : "—"}
+                      </span>
                     </div>
                   ))}
+
+                  {detail && detail.exercises.length === 0 && (
+                    <p className={styles.detailMessage}>
+                      No exercises are listed for this workout.
+                    </p>
+                  )}
                 </div>
               )}
-            </div>
+            </article>
           );
         })}
       </div>
 
-      <div className={`catalog-footer ${styles.catalogFooter}`}>
-        <span>DATABASE / WORKOUTS</span>
-        <span>{filteredWorkouts.length} WORKOUTS</span>
+      <div className={styles.catalogFooter}>
+        <span>DATABASE / WGER</span>
+        <span>{loading ? "—" : `${filteredWorkouts.length} WORKOUTS`}</span>
       </div>
-    </>
+    </section>
   );
 }
