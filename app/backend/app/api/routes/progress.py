@@ -11,10 +11,7 @@ from app.services.progress_analysis import (
     analyze_movement_group_progress,
 )
 
-router = APIRouter(
-    prefix="/progress",
-    tags=["progress"],
-)
+router = APIRouter(prefix="/progress", tags=["progress"])
 
 
 class ProgressPoint(BaseModel):
@@ -29,21 +26,12 @@ class ExerciseTrend(BaseModel):
     set_number: int
     metric: Literal["reps", "seconds"]
     load_basis: str
-
     weight_kg: float | None
     assistance_kg: float | None
-
     observation_count: int
-
-    confidence: Literal[
-        "insufficient",
-        "preliminary",
-        "robust",
-    ]
-
+    confidence: Literal["insufficient", "preliminary", "robust"]
     change_pct: float | None
     slope_per_observation: float | None
-
     points: list[ProgressPoint]
 
 
@@ -56,18 +44,10 @@ class ExerciseProgressResponse(BaseModel):
 class MovementGroupProgress(BaseModel):
     id: int
     name: str
-
     change_pct: float | None
-
     exercise_count: int = Field(ge=0)
     observation_count: int = Field(ge=0)
-
-    confidence: Literal[
-        "insufficient",
-        "preliminary",
-        "robust",
-    ]
-
+    confidence: Literal["insufficient", "preliminary", "robust"]
     explanation: str | None = None
 
 
@@ -79,16 +59,6 @@ def get_movement_group_progress(
     user: CurrentUser,
     db: DbSession,
 ):
-    """
-    Return movement-group progress for the current user.
-
-    Only completed, comparable training observations
-    contribute to movement-group trends.
-
-    Results are descriptive and do not change
-    exercise prescriptions.
-    """
-
     return analyze_movement_group_progress(
         db=db,
         user_id=user.id,
@@ -108,13 +78,6 @@ def get_exercise_progress(
         Query(),
     ] = "training",
 ):
-    """
-    Return comparable exercise-performance trends.
-
-    Only the authenticated user's history is analyzed.
-    Training and benchmark observations remain separate.
-    """
-
     trends = analyze_exercise_progress(
         db=db,
         user_id=user.id,

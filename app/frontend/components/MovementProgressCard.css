@@ -1,0 +1,56 @@
+
+.movement-card {
+  padding: 22px;
+  border-radius: 18px;
+  background: var(--card, #171717);
+  border: 1px solid var(--border, #303030);
+  color: var(--text, #ffffff);
+}
+
+.movement-card-header,
+.movement-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.movement-card-header h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.movement-change {
+  font-weight: 700;
+}
+
+.movement-card.positive .movement-change,
+.movement-card.positive .movement-chart {
+  color: #4ade80;
+}
+
+.movement-card.negative .movement-change,
+.movement-card.negative .movement-chart {
+  color: #f87171;
+}
+
+.movement-card.neutral .movement-change,
+.movement-card.neutral .movement-chart {
+  color: #a3a3a3;
+}
+
+.movement-chart {
+  width: 100%;
+  height: 130px;
+  margin: 18px 0;
+  overflow: visible;
+}
+
+.movement-card-footer {
+  color: #a3a3a3;
+  font-size: 13px;
+}
+
+.movement-card-footer strong {
+  color: white;
+}

@@ -31,134 +31,134 @@ function confidenceLabel(value: TrendConfidence) {
   }
 }
 
-export default function MovementGroupChart({
-  groups,
-}: Props) {
-  const sorted = [...groups].sort(
-    (a, b) => a.name.localeCompare(b.name)
+export default function MovementGroupChart({ groups }: Props) {
+  const sorted = [...groups].sort((a, b) =>
+    a.name.localeCompare(b.name),
   );
 
-  // Scale all bars consistently, including negative values.
-  const validChanges = sorted
-    .map((group) => group.change_pct)
-    .filter(
-      (value): value is number =>
-        value !== null && Number.isFinite(value)
-    );
-
-  const maximum = Math.max(
-    1,
-    ...validChanges.map((value) => Math.abs(value))
-  );
+  if (sorted.length === 0) {
+    return <p>No movement-group history available.</p>;
+  }
 
   return (
     <section aria-label="Movement group progress">
-      <h2>Movement Group Progress</h2>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: 16,
+        }}
+      >
+        {sorted.map((group) => {
+          const valid =
+            group.change_pct !== null &&
+            Number.isFinite(group.change_pct) &&
+            group.confidence !== "insufficient";
 
-      <p style={{ opacity: 0.7 }}>
-        Normalized performance changes from baseline
-      </p>
+          const change = valid ? group.change_pct! : null;
 
-      {sorted.length === 0 ? (
-        <p>No movement-group history available.</p>
-      ) : (
-        <div style={{ display: "grid", gap: 24 }}>
-          {sorted.map((group) => {
-            const valid =
-              group.change_pct !== null &&
-              Number.isFinite(group.change_pct);
+          const status =
+            change === null || change === 0
+              ? "neutral"
+              : change > 0
+                ? "positive"
+                : "negative";
 
-            const change = valid
-              ? (group.change_pct as number)
-              : 0;
+          const color =
+            status === "positive"
+              ? "#4ade80"
+              : status === "negative"
+                ? "#f87171"
+                : "#a3a3a3";
 
-            const width =
-              (Math.abs(change) / maximum) * 50;
+          return (
+            <article
+              key={group.id}
+              style={{
+                padding: 20,
+                borderRadius: 16,
+                border: "1px solid var(--border, #333)",
+                background: "var(--card, #171717)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <h3 style={{ margin: 0 }}>{group.name}</h3>
 
-            return (
-              <article key={group.id}>
-                <div
+                <span
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    alignItems: "center",
+                    color,
+                    fontWeight: 700,
+                    fontSize: 20,
                   }}
                 >
-                  <strong>{group.name}</strong>
+                  {change === null
+                    ? "N/A"
+                    : `${change > 0 ? "+" : ""}${change.toFixed(1)}%`}
+                </span>
+              </div>
 
-                  <span>
-                    {valid
-                      ? `${change > 0 ? "+" : ""}${change.toFixed(1)}%`
-                      : "N/A"}
-                  </span>
-                </div>
-
+              <div
+                style={{
+                  marginTop: 18,
+                  height: 7,
+                  borderRadius: 10,
+                  background: "rgba(128,128,128,0.18)",
+                  overflow: "hidden",
+                }}
+              >
                 <div
                   style={{
-                    height: 16,
-                    position: "relative",
-                    background: "rgba(128,128,128,0.12)",
-                    borderRadius: 6,
-                    marginTop: 10,
+                    height: "100%",
+                    width:
+                      change === null
+                        ? "0%"
+                        : `${Math.min(Math.abs(change), 100)}%`,
+                    background: color,
+                    borderRadius: 10,
+                    transition: "width 0.3s ease",
                   }}
-                >
-                  {/* Center line represents 0% change. */}
-                  <div
-                    style={{
-                      position: "absolute",
-                      left: "50%",
-                      top: 0,
-                      bottom: 0,
-                      width: 1,
-                      background: "currentColor",
-                      opacity: 0.4,
-                    }}
-                  />
+                />
+              </div>
 
-                  {valid && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        left:
-                          change >= 0
-                            ? "50%"
-                            : `${50 - width}%`,
-                        width: `${width}%`,
-                        height: "100%",
-                        borderRadius: 6,
-                        background:
-                          change >= 0
-                            ? "var(--lime, #a3e635)"
-                            : "var(--red, #ef4444)",
-                      }}
-                    />
-                  )}
-                </div>
+              <p
+                style={{
+                  color,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginTop: 14,
+                }}
+              >
+                {confidenceLabel(group.confidence)}
+              </p>
 
-                <p style={{ marginTop: 8, fontSize: 13, opacity: 0.75 }}>
-                  {group.exercise_count} contributing exercises
-                  {" · "}
-                  {group.observation_count} observations
-                  {" · "}
-                  {confidenceLabel(group.confidence)}
+              <p style={{ fontSize: 13, opacity: 0.7 }}>
+                {group.exercise_count} contributing exercises
+              </p>
+
+              <p style={{ fontSize: 13, opacity: 0.7 }}>
+                {group.observation_count} observations
+              </p>
+
+              {group.explanation && (
+                <p style={{ fontSize: 13, opacity: 0.7 }}>
+                  {group.explanation}
                 </p>
-
-                {group.explanation && (
-                  <p style={{ fontSize: 13, opacity: 0.75 }}>
-                    {group.explanation}
-                  </p>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+              )}
+            </article>
+          );
+        })}
+      </div>
 
       <p style={{ marginTop: 20, fontSize: 13, opacity: 0.65 }}>
         Group trends summarize comparable exercise performance.
-        They do not directly measure strength or imply identical
-        improvements across related exercises.
+        They do not directly measure strength.
       </p>
     </section>
   );

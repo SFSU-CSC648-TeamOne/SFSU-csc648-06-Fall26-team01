@@ -9,6 +9,7 @@ import Navbar from "../../../components/Navbar";
 import { api, useRequireAuth } from "../../../lib/auth";
 import type {
   PerformanceSet,
+  PrescriptionTarget,
   WorkoutSubmission,
 } from "../../../lib/workoutTypes";
 
@@ -16,6 +17,7 @@ import s from "../../screens.module.css";
 
 type Exercise = {
   id: number;
+  exercise_id?: number;
   name: string;
   role: string;
   sets: number | null;
@@ -26,6 +28,16 @@ type Detail = {
   id: number;
   name: string;
   exercises: Exercise[];
+};
+
+type PrescriptionDetail = {
+  id: number;
+  program_instance_id: number | null;
+  program_slug: string;
+  program_week: number;
+  program_day: number;
+  workout_session_id: number | null;
+  sets: PrescriptionTarget[];
 };
 
 function clock(seconds: number) {
@@ -41,23 +53,30 @@ export default function ActiveWorkout() {
   useRequireAuth();
 
   const router = useRouter();
-  const sessionId = useSearchParams().get("session");
+  const params = useSearchParams();
+
+  
+const sessionId = params.get("sessionId") ?? params.get("session");
+const prescriptionId =
+  params.get("prescriptionId") ?? params.get("prescription");
+
 
   const [workout, setWorkout] = useState<Detail | null>(null);
+  const [prescription, setPrescription] =
+    useState<PrescriptionDetail | null>(null);
+
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [exerciseIndex, setExerciseIndex] = useState(0);
 
-  // Each exercise maintains its own recorded sets.
-  // Keys are session-exercise positions, not exercise IDs.
   const [results, setResults] = useState<
     Record<number, PerformanceSet[]>
   >({});
 
-  // Current unsaved set.
   const [reps, setReps] = useState("");
   const [weight, setWeight] = useState("");
+  const [duration, setDuration] = useState("");
 
   const [seconds, setSeconds] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -68,10 +87,12 @@ export default function ActiveWorkout() {
     let active = true;
 
     setWorkout(null);
+    setPrescription(null);
     setResults({});
     setExerciseIndex(0);
     setReps("");
     setWeight("");
+    setDuration("");
     setError("");
     setLoading(true);
     setSeconds(0);
@@ -83,11 +104,26 @@ export default function ActiveWorkout() {
       return;
     }
 
-    api<Detail>(`/workout-sessions/${sessionId}`)
-      .then((data) => {
-        if (active) setWorkout(data);
-      })
-      .catch((err) => {
+    async function loadWorkout() {
+      try {
+        const detail = await api<Detail>(
+          `/workout-sessions/${sessionId}`
+        );
+
+        if (!active) return;
+
+        setWorkout(detail);
+
+        if (prescriptionId) {
+          const prescribed = await api<PrescriptionDetail>(
+            `/workout-prescriptions/${prescriptionId}`
+          );
+
+          if (!active) return;
+
+          setPrescription(prescribed);
+        }
+      } catch (err) {
         if (active) {
           setError(
             err instanceof Error
@@ -95,15 +131,17 @@ export default function ActiveWorkout() {
               : "Could not load workout."
           );
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    }
+
+    void loadWorkout();
 
     return () => {
       active = false;
     };
-  }, [sessionId]);
+  }, [sessionId, prescriptionId]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -121,10 +159,27 @@ export default function ActiveWorkout() {
   }, []);
 
   const current = workout?.exercises[exerciseIndex];
+
+  const exerciseId = current
+    ? current.exercise_id ?? current.id
+    : null;
+
+  const prescribedSets = prescription?.sets.filter(
+    (item) => item.exercise_id === exerciseId
+  ) ?? [];
+
   const savedSets = results[exerciseIndex] ?? [];
 
-  const targetSets = Math.max(1, current?.sets ?? 1);
+  const targetSets = prescription
+    ? prescribedSets.length
+    : Math.max(1, current?.sets ?? 1);
+
   const currentSetNumber = savedSets.length + 1;
+
+  const currentTarget = prescribedSets.find(
+    (item) => item.set_number === currentSetNumber
+  );
+
   const exerciseComplete = savedSets.length >= targetSets;
 
   const allEntries = workout
@@ -138,13 +193,12 @@ export default function ActiveWorkout() {
   function moveToExercise(index: number) {
     if (!workout) return;
 
-    if (index < 0 || index >= workout.exercises.length) {
-      return;
-    }
+    if (index < 0 || index >= workout.exercises.length) return;
 
     setExerciseIndex(index);
     setReps("");
     setWeight("");
+    setDuration("");
     setError("");
   }
 
@@ -153,25 +207,49 @@ export default function ActiveWorkout() {
 
     let actualReps: number | null = null;
     let actualWeight: number | null = null;
+    let actualDuration: number | null = null;
 
     if (status === "completed") {
-      if (reps.trim() === "") {
-        setError("Enter the actual repetitions completed.");
-        return;
+      const durationTarget =
+        currentTarget?.target_duration_seconds ?? null;
+
+      if (durationTarget !== null) {
+        if (duration.trim() === "") {
+          setError("Enter the actual duration completed.");
+          return;
+        }
+
+        const parsedDuration = Number(duration);
+
+        if (
+          !Number.isInteger(parsedDuration) ||
+          parsedDuration < 0 ||
+          parsedDuration > 86400
+        ) {
+          setError("Duration must be between 0 and 86400 seconds.");
+          return;
+        }
+
+        actualDuration = parsedDuration;
+      } else {
+        if (reps.trim() === "") {
+          setError("Enter the actual repetitions completed.");
+          return;
+        }
+
+        const parsedReps = Number(reps);
+
+        if (
+          !Number.isInteger(parsedReps) ||
+          parsedReps < 0 ||
+          parsedReps > 1000
+        ) {
+          setError("Repetitions must be between 0 and 1000.");
+          return;
+        }
+
+        actualReps = parsedReps;
       }
-
-      const parsedReps = Number(reps);
-
-      if (
-        !Number.isInteger(parsedReps) ||
-        parsedReps < 0 ||
-        parsedReps > 1000
-      ) {
-        setError("Repetitions must be between 0 and 1000.");
-        return;
-      }
-
-      actualReps = parsedReps;
 
       if (weight.trim() !== "") {
         const parsedWeight = Number(weight);
@@ -190,11 +268,29 @@ export default function ActiveWorkout() {
     }
 
     const entry: PerformanceSet = {
-      exercise_id: current.id,
+      exercise_id: exerciseId!,
       set_number: currentSetNumber,
       reps: actualReps,
       weight_kg: actualWeight,
+      duration_seconds: actualDuration,
       status,
+
+      prescription_set_id: currentTarget?.id ??
+        currentTarget?.prescription_set_id ?? null,
+
+      observation_type: "training",
+      load_basis: currentTarget?.load_basis ?? null,
+      is_user_modified:
+        status === "completed" &&
+        currentTarget != null &&
+        (
+          (actualReps !== null &&
+            actualReps !== currentTarget.target_reps) ||
+          (actualDuration !== null &&
+            actualDuration !== currentTarget.target_duration_seconds) ||
+          (actualWeight !== null &&
+            actualWeight !== currentTarget.target_weight_kg)
+        ),
     };
 
     setResults((previous) => ({
@@ -206,10 +302,8 @@ export default function ActiveWorkout() {
     }));
 
     setReps("");
+    setDuration("");
     setError("");
-
-    // Retain the weight as a convenience for the next set.
-    // Skipping a set does not change the entered weight.
   }
 
   function undoLastSet() {
@@ -234,6 +328,12 @@ export default function ActiveWorkout() {
         : ""
     );
 
+    setDuration(
+      last.duration_seconds != null
+        ? String(last.duration_seconds)
+        : ""
+    );
+
     setError("");
   }
 
@@ -245,9 +345,13 @@ export default function ActiveWorkout() {
       return;
     }
 
-    if (reps.trim() !== "") {
+    if (
+      reps.trim() !== "" ||
+      duration.trim() !== "" ||
+      weight.trim() !== ""
+    ) {
       setError(
-        "You have unsaved repetitions. Save or clear the current set first."
+        "You have unsaved values. Save or clear the current set first."
       );
       return;
     }
@@ -255,15 +359,19 @@ export default function ActiveWorkout() {
     setSaving(true);
     setError("");
 
-    const payload: WorkoutSubmission & {
-      performed_at: string;
-    } = {
+    const payload: WorkoutSubmission = {
       workout_session_id: workout.id,
       performed_at: started.current.toISOString(),
+
       duration_minutes: Math.min(
         600,
         Math.max(1, Math.round(seconds / 60))
       ),
+
+      program_slug: prescription?.program_slug ?? null,
+      program_week: prescription?.program_week ?? null,
+      program_day: prescription?.program_day ?? null,
+
       entries: allEntries,
     };
 
@@ -280,6 +388,7 @@ export default function ActiveWorkout() {
           ? err.message
           : "Could not save workout."
       );
+
       setSaving(false);
     }
   }
@@ -325,13 +434,27 @@ export default function ActiveWorkout() {
             <h2>{current.name}</h2>
 
             <p className={s.muted}>
-              Prescribed: {targetSets} sets
-              {current.reps !== null
-                ? ` × ${current.reps} reps`
-                : ""}
-              {" · "}
-              {current.role.toUpperCase()}
+              {prescription
+                ? `Prescribed: ${targetSets} sets`
+                : `Session target: ${targetSets} sets`}
             </p>
+
+            {currentTarget && (
+              <div className={s.muted}>
+                <p>
+                  Set {currentSetNumber} target:
+                  {currentTarget.target_reps != null
+                    ? ` ${currentTarget.target_reps} reps`
+                    : ""}
+                  {currentTarget.target_duration_seconds != null
+                    ? ` ${currentTarget.target_duration_seconds} seconds`
+                    : ""}
+                  {currentTarget.target_weight_kg != null
+                    ? ` · ${currentTarget.target_weight_kg} kg`
+                    : ""}
+                </p>
+              </div>
+            )}
 
             <p className={s.muted}>
               Recorded: {savedSets.length} / {targetSets} sets
@@ -341,31 +464,53 @@ export default function ActiveWorkout() {
               <>
                 <h3>Set {currentSetNumber}</h3>
 
-                <div className={s.field}>
-                  <label htmlFor="actual-reps">
-                    Actual repetitions
-                  </label>
+                {currentTarget?.target_duration_seconds != null ? (
+                  <div className={s.field}>
+                    <label htmlFor="actual-duration">
+                      Actual duration (seconds)
+                    </label>
 
-                  <input
-                    id="actual-reps"
-                    className={s.input}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={1000}
-                    step={1}
-                    value={reps}
-                    disabled={saving}
-                    onChange={(event) =>
-                      setReps(event.target.value)
-                    }
-                    placeholder={
-                      current.reps !== null
-                        ? `Target: ${current.reps}`
-                        : "Repetitions"
-                    }
-                  />
-                </div>
+                    <input
+                      id="actual-duration"
+                      className={s.input}
+                      type="number"
+                      min={0}
+                      max={86400}
+                      step={1}
+                      value={duration}
+                      disabled={saving}
+                      onChange={(event) =>
+                        setDuration(event.target.value)
+                      }
+                      placeholder={`Target: ${currentTarget.target_duration_seconds}`}
+                    />
+                  </div>
+                ) : (
+                  <div className={s.field}>
+                    <label htmlFor="actual-reps">
+                      Actual repetitions
+                    </label>
+
+                    <input
+                      id="actual-reps"
+                      className={s.input}
+                      type="number"
+                      min={0}
+                      max={1000}
+                      step={1}
+                      value={reps}
+                      disabled={saving}
+                      onChange={(event) =>
+                        setReps(event.target.value)
+                      }
+                      placeholder={
+                        currentTarget?.target_reps != null
+                          ? `Target: ${currentTarget.target_reps}`
+                          : "Repetitions"
+                      }
+                    />
+                  </div>
+                )}
 
                 <div className={s.field}>
                   <label htmlFor="actual-weight">
@@ -376,7 +521,6 @@ export default function ActiveWorkout() {
                     id="actual-weight"
                     className={s.input}
                     type="number"
-                    inputMode="decimal"
                     min={0}
                     max={2000}
                     step="any"
@@ -385,7 +529,11 @@ export default function ActiveWorkout() {
                     onChange={(event) =>
                       setWeight(event.target.value)
                     }
-                    placeholder="0"
+                    placeholder={
+                      currentTarget?.target_weight_kg != null
+                        ? `Target: ${currentTarget.target_weight_kg}`
+                        : "Weight in kg"
+                    }
                   />
                 </div>
 
@@ -421,17 +569,23 @@ export default function ActiveWorkout() {
 
                 {savedSets.map((entry) => (
                   <p
-                    key={entry.set_number}
+                    key={`${entry.exercise_id}-${entry.set_number}`}
                     className={s.muted}
                   >
                     Set {entry.set_number}:{" "}
                     {entry.status === "skipped"
                       ? "Skipped"
-                      : `${entry.reps} reps`}
-                    {entry.status === "completed" &&
-                    entry.weight_kg !== null &&
-                    entry.weight_kg !== undefined
+                      : entry.duration_seconds != null
+                        ? `${entry.duration_seconds} seconds`
+                        : `${entry.reps} reps`}
+                    {entry.weight_kg != null
                       ? ` · ${entry.weight_kg} kg`
+                      : ""}
+                    {entry.prescription_set_id
+                      ? " · Linked to prescription"
+                      : ""}
+                    {entry.is_user_modified
+                      ? " · Modified"
                       : ""}
                   </p>
                 ))}
@@ -447,10 +601,7 @@ export default function ActiveWorkout() {
               </div>
             )}
 
-            <div
-              className={s.actions}
-              style={{ marginTop: 24 }}
-            >
+            <div className={s.actions} style={{ marginTop: 24 }}>
               <Link
                 href={`/exercises/${current.id}`}
                 target="_blank"
@@ -464,10 +615,7 @@ export default function ActiveWorkout() {
 
         {workout && (
           <>
-            <div
-              className={s.actions}
-              style={{ marginTop: 24 }}
-            >
+            <div className={s.actions} style={{ marginTop: 24 }}>
               <button
                 type="button"
                 className={`${s.btn} ${s.btnGhost}`}
@@ -483,8 +631,7 @@ export default function ActiveWorkout() {
                 type="button"
                 className={s.btn}
                 disabled={
-                  exerciseIndex >=
-                    workout.exercises.length - 1 ||
+                  exerciseIndex >= workout.exercises.length - 1 ||
                   saving
                 }
                 onClick={() =>
@@ -495,19 +642,14 @@ export default function ActiveWorkout() {
               </button>
             </div>
 
-            <div
-              className={s.actions}
-              style={{ marginTop: 32 }}
-            >
+            <div className={s.actions} style={{ marginTop: 32 }}>
               <button
                 type="button"
                 className={`${s.btn} ${s.btnGreen}`}
                 onClick={finishWorkout}
                 disabled={saving || allEntries.length === 0}
               >
-                {saving
-                  ? "Saving..."
-                  : "Finish and save"}
+                {saving ? "Saving..." : "Finish and save"}
               </button>
             </div>
           </>
