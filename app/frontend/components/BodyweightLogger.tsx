@@ -30,9 +30,7 @@ function localDate(date: Date): string {
 }
 
 function getTimezone(): string {
-  return (
-    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-  );
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
 function validDate(value: string): boolean {
@@ -43,7 +41,6 @@ function validDate(value: string): boolean {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-
   const parsed = new Date(year, month - 1, day);
 
   return (
@@ -52,6 +49,31 @@ function validDate(value: string): boolean {
     parsed.getDate() === day
   );
 }
+
+const fieldStyle: React.CSSProperties = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "12px 14px",
+  border: "1px solid #39443d",
+  borderRadius: "8px",
+  backgroundColor: "#171e1b",
+  color: "#f4f5f2",
+  colorScheme: "dark",
+  fontSize: "14px",
+  outlineColor: "#b4e477",
+};
+
+const labelStyle: React.CSSProperties = {
+  display: "block",
+  marginBottom: "8px",
+  color: "#c6cec7",
+  fontSize: "13px",
+  fontWeight: 600,
+};
+
+const groupStyle: React.CSSProperties = {
+  marginBottom: "18px",
+};
 
 export default function BodyweightLogger({ onSaved }: Props) {
   const [weight, setWeight] = useState("");
@@ -63,7 +85,6 @@ export default function BodyweightLogger({ onSaved }: Props) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
-  // Convert the displayed number when changing units.
   function changeUnit(nextUnit: WeightUnit) {
     if (nextUnit === unit) return;
 
@@ -113,9 +134,6 @@ export default function BodyweightLogger({ onSaved }: Props) {
       weight_kg: Number(weightKg.toFixed(2)),
       timezone: getTimezone(),
       measurement_date: measurementDate,
-
-      // For historical date-only measurements, the exact
-      // measurement time is unknown.
       measured_at: mode === "now" ? now.toISOString() : null,
     };
 
@@ -147,11 +165,26 @@ export default function BodyweightLogger({ onSaved }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <h2>Log Bodyweight</h2>
+    <form
+      onSubmit={handleSubmit}
+      style={{
+        width: "100%",
+        color: "#f4f5f2",
+      }}
+    >
+      <h2
+        style={{
+          marginBottom: "22px",
+          color: "#f4f5f2",
+          fontSize: "20px",
+          fontWeight: 700,
+        }}
+      >
+        Log Bodyweight
+      </h2>
 
-      <div>
-        <label htmlFor="measurement-mode">
+      <div style={groupStyle}>
+        <label htmlFor="measurement-mode" style={labelStyle}>
           Measurement timing
         </label>
 
@@ -161,6 +194,7 @@ export default function BodyweightLogger({ onSaved }: Props) {
           onChange={(e) =>
             setMode(e.target.value as MeasurementMode)
           }
+          style={fieldStyle}
         >
           <option value="now">Current measurement</option>
           <option value="historical">Previous measurement</option>
@@ -168,8 +202,8 @@ export default function BodyweightLogger({ onSaved }: Props) {
       </div>
 
       {mode === "historical" && (
-        <div>
-          <label htmlFor="measurement-date">
+        <div style={groupStyle}>
+          <label htmlFor="measurement-date" style={labelStyle}>
             Measurement date
           </label>
 
@@ -180,12 +214,13 @@ export default function BodyweightLogger({ onSaved }: Props) {
             max={localDate(new Date())}
             onChange={(e) => setDate(e.target.value)}
             required
+            style={fieldStyle}
           />
         </div>
       )}
 
-      <div>
-        <label htmlFor="bodyweight">
+      <div style={groupStyle}>
+        <label htmlFor="bodyweight" style={labelStyle}>
           Bodyweight
         </label>
 
@@ -200,11 +235,12 @@ export default function BodyweightLogger({ onSaved }: Props) {
           onChange={(e) => setWeight(e.target.value)}
           placeholder={unit === "lb" ? "180" : "81.65"}
           required
+          style={fieldStyle}
         />
       </div>
 
-      <div>
-        <label htmlFor="weight-unit">
+      <div style={groupStyle}>
+        <label htmlFor="weight-unit" style={labelStyle}>
           Unit
         </label>
 
@@ -214,29 +250,64 @@ export default function BodyweightLogger({ onSaved }: Props) {
           onChange={(e) =>
             changeUnit(e.target.value as WeightUnit)
           }
+          style={fieldStyle}
         >
           <option value="lb">Pounds (lb)</option>
           <option value="kg">Kilograms (kg)</option>
         </select>
       </div>
 
-      <p>
+      <p style={{ color: "#9ba69d", fontSize: "12px", marginBottom: "8px" }}>
         Timezone: {getTimezone()}
       </p>
 
-      <p>
+      <p style={{ color: "#9ba69d", fontSize: "12px", marginBottom: "18px" }}>
         Measurements are stored in kilograms.
       </p>
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          style={{
+            color: "#ff8585",
+            fontSize: "13px",
+            marginBottom: "14px",
+          }}
+        >
+          {error}
+        </p>
+      )}
 
       {success && (
-        <p role="status">
+        <p
+          role="status"
+          style={{
+            color: "#b4e477",
+            fontSize: "13px",
+            marginBottom: "14px",
+          }}
+        >
           Bodyweight saved successfully.
         </p>
       )}
 
-      <button type="submit" disabled={saving}>
+      <button
+        type="submit"
+        disabled={saving}
+        style={{
+          width: "100%",
+          padding: "13px 18px",
+          border: "none",
+          borderRadius: "8px",
+          backgroundColor: saving ? "#657454" : "#b4e477",
+          color: "#151a14",
+          fontSize: "14px",
+          fontWeight: 700,
+          cursor: saving ? "not-allowed" : "pointer",
+          opacity: saving ? 0.7 : 1,
+          transition: "background-color 0.2s ease",
+        }}
+      >
         {saving ? "Saving..." : "Save Bodyweight"}
       </button>
     </form>
