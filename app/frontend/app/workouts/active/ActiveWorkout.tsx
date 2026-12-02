@@ -55,8 +55,11 @@ export default function ActiveWorkout() {
   const router = useRouter();
   const params = useSearchParams();
 
-  const sessionId = params.get("session");
-  const prescriptionId = params.get("prescription");
+  
+const sessionId = params.get("sessionId") ?? params.get("session");
+const prescriptionId =
+  params.get("prescriptionId") ?? params.get("prescription");
+
 
   const [workout, setWorkout] = useState<Detail | null>(null);
   const [prescription, setPrescription] =
