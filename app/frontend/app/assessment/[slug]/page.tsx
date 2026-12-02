@@ -187,7 +187,7 @@ export default function ProgramAssessmentPage() {
     <main className={s.page}>
       <Navbar />
 
-      <div className={`${s.wrap} ${s.narrow}`}>
+      <div className={`${s.wrap} ${s.assessmentWrap}`}>
         <Link href="/assessment" className={s.muted}>
           ← All assessments
         </Link>
