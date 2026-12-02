@@ -1,0 +1,169 @@
+import pytest
+from sqlalchemy import select
+
+from app.models import Exercise, WorkoutPrescription
+from app.models.program_instance import ProgramInstance
+from app.services.program_targets import CATALOG_EXERCISE_IDS
+
+BW_RESULTS = [
+    {"exercise_id": "push-up", "value": 12, "load_kg": None},
+    {"exercise_id": "bodyweight-squat", "value": 12, "load_kg": None},
+    {"exercise_id": "plank", "value": 40, "load_kg": None},
+]
+
+LDW_RESULTS = [
+    {"exercise_id": "barbell-bench-press", "value": 8, "load_kg": 40},
+    {"exercise_id": "barbell-back-squat", "value": 8, "load_kg": 60},
+    {"exercise_id": "romanian-deadlift", "value": 8, "load_kg": 50},
+]
+
+@pytest.fixture
+def exercises(db_session):
+    for slug, exercise_id in CATALOG_EXERCISE_IDS.items():
+        db_session.add(Exercise(id=exercise_id, name=f"Test {slug}"))
+    db_session.commit()
+
+def post_baseline(client, user, program, results):
+    return client.post(
+        "/api/program-baselines",
+        json={"program_slug": program, "results": results},
+        headers=user["headers"],
+    )
+
+def get_schedule(client, user, program):
+    response = client.get(
+        f"/api/adaptations/planned-schedule?program={program}",
+        headers=user["headers"],
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+def test_baseline_creates_the_planned_schedule(client, make_user, exercises):
+    user = make_user()
+
+    assert post_baseline(client, user, "bw", BW_RESULTS).status_code == 201
+
+    schedule = get_schedule(client, user, "bw")
+
+    # 4 weeks x 5 workout days
+    assert len(schedule) == 20
+
+    day_one = schedule[0]
+    assert (day_one["program_week"], day_one["program_day"]) == (1, 1)
+
+    push_up = [
+        s for s in day_one["sets"] if s["exercise_id"] == CATALOG_EXERCISE_IDS["push-up"]
+    ]
+    # 12 tested reps -> 6 starting reps, 3 sets, bodyweight
+    assert [s["set_number"] for s in push_up] == [1, 2, 3]
+    assert {s["target_reps"] for s in push_up} == {6}
+    assert {s["load_basis"] for s in push_up} == {"bodyweight"}
+    assert {s["target_weight_kg"] for s in push_up} == {None}
+
+def test_plank_is_prescribed_in_seconds(client, make_user, exercises):
+    user = make_user()
+    post_baseline(client, user, "bw", BW_RESULTS)
+
+    day_one = get_schedule(client, user, "bw")[0]
+    plank = [
+        s for s in day_one["sets"] if s["exercise_id"] == CATALOG_EXERCISE_IDS["plank"]
+    ]
+
+    assert len(plank) == 2
+    assert {s["target_duration_seconds"] for s in plank} == {20}
+    assert {s["target_reps"] for s in plank} == {None}
+
+def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
+    user = make_user()
+    post_baseline(client, user, "ldw", LDW_RESULTS)
+
+    day_one = get_schedule(client, user, "ldw")[0]
+
+    bench = [
+        s
+        for s in day_one["sets"]
+        if s["exercise_id"] == CATALOG_EXERCISE_IDS["barbell-bench-press"]
+    ]
+    assert {s["load_basis"] for s in bench} == {"external"}
+    assert {s["target_weight_kg"] for s in bench} == {40.0}
+
+    fly = [
+        s
+        for s in day_one["sets"]
+        if s["exercise_id"] == CATALOG_EXERCISE_IDS["cable-fly"]
+    ]
+    assert {s["load_basis"] for s in fly} == {"none"}
+    assert {s["target_weight_kg"] for s in fly} == {None}
+
+def test_retaking_the_baseline_replaces_the_active_plan(
+    client, make_user, db_session, exercises
+):
+    user = make_user()
+
+    post_baseline(client, user, "bw", BW_RESULTS)
+    post_baseline(client, user, "bw", BW_RESULTS)
+
+    instances = db_session.scalars(select(ProgramInstance)).all()
+    assert sorted(i.status for i in instances) == ["abandoned", "active"]
+
+    old = next(i for i in instances if i.status == "abandoned")
+    old_status = db_session.scalars(
+        select(WorkoutPrescription.status).where(
+            WorkoutPrescription.program_instance_id == old.id
+        )
+    ).all()
+    assert set(old_status) == {"skipped"}
+
+    # Only the new plan is visible.
+    assert len(get_schedule(client, user, "bw")) == 20
+
+def test_baseline_is_saved_even_if_the_schedule_cannot_be_built(
+    client, make_user
+):
+    # No exercises were seeded, so the enrollment fails validation.
+    user = make_user()
+
+    response = post_baseline(client, user, "bw", BW_RESULTS)
+
+    assert response.status_code == 201
+    assert get_schedule(client, user, "bw") == []
+
+def test_schedule_is_private_to_each_user(client, make_user, exercises):
+    owner = make_user(email="owner@example.com")
+    other = make_user(email="other@example.com")
+
+    post_baseline(client, owner, "bw", BW_RESULTS)
+
+    assert get_schedule(client, other, "bw") == []
+
+def test_logged_sets_link_to_their_prescription(client, make_user, exercises):
+    user = make_user()
+    post_baseline(client, user, "bw", BW_RESULTS)
+
+    day_one = get_schedule(client, user, "bw")[0]
+    first = day_one["sets"][0]
+
+    response = client.post(
+        "/api/workout-records",
+        json={
+            "program_slug": "bw",
+            "program_week": day_one["program_week"],
+            "program_day": day_one["program_day"],
+            "entries": [
+                {
+                    "exercise_id": first["exercise_id"],
+                    "set_number": first["set_number"],
+                    "reps": first["target_reps"],
+                    "status": "completed",
+                    "load_basis": first["load_basis"],
+                    "prescription_set_id": first["id"],
+                }
+            ],
+        },
+        headers=user["headers"],
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["entries"][0]
+    assert entry["prescription_set_id"] == first["id"]
+    assert entry["load_basis"] == first["load_basis"]

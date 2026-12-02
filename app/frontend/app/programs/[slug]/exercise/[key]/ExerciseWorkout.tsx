@@ -20,6 +20,7 @@ import {
 } from "../../../programsData";
 import s from "./exercise.module.css";
 import { useProgramPrescription } from "../../../useProgramPrescription";
+import { findPlannedSets, type PlannedDay } from "../../../prescription";
 
 const ScanViewer = dynamic(
   () => import("../../../../../components/ScanViewer"),
@@ -38,6 +39,9 @@ const DummyViewer = dynamic(
 );
 
 type Found = { id: number; name: string };
+
+// Stable empty list, so the hook's default does not change on every render.
+const NO_SCHEDULE: PlannedDay[] = [];
 
 type Scan = {
   position: number;
@@ -89,6 +93,7 @@ export default function ExerciseWorkout({
   const {
     days,
     baseline,
+    schedule = NO_SCHEDULE,
     loading: baselineLoading,
     error: baselineError,
   } = useProgramPrescription(
@@ -130,7 +135,11 @@ export default function ExerciseWorkout({
     set_number: number;
     reps: number | null;
     duration_seconds: number | null;
+    weight_kg: number | null;
     status: "completed" | "skipped";
+    // From the stored plan; the adaptive engine reads these.
+    load_basis?: string;
+    prescription_set_id?: number;
   };
 
   const [completedSets, setCompletedSets] = useState<RecordedSet[]>([]);
@@ -147,6 +156,13 @@ export default function ExerciseWorkout({
   // Video file in public/ (the `video` field in programsData.ts), used when the database has no video for `name`.
   const fallbackVideo = item?.exercise.video ?? null;
 
+  // Database id of the exercise, matched by hand in CATALOG_IDS (programsData.ts).
+  // Used for logging, details and media, because database names rarely equal our program names exactly.
+  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
+
+  // Exercises with a `demo` name keep the old lookup by that database name.
+  const mediaId = item?.exercise.demo ? undefined : catalogId;
+
   useEffect(() => {
     if (!name) return;
 
@@ -159,16 +175,22 @@ export default function ExerciseWorkout({
 
     (async () => {
       try {
-        const page = await api<{ items: Found[] }>(
-          `/exercises?q=${encodeURIComponent(name)}&limit=50`,
-        );
+        let id = mediaId;
 
-        const hit = page.items.find((x) => norm(x.name) === norm(name));
-        if (!hit) return;
+        if (id === undefined) {
+          const page = await api<{ items: Found[] }>(
+            `/exercises?q=${encodeURIComponent(name)}&limit=50`,
+          );
+
+          const hit = page.items.find((x) => norm(x.name) === norm(name));
+          if (!hit) return;
+
+          id = hit.id;
+        }
 
         const [m, sc] = await Promise.all([
-          api<Model>(`/exercises/${hit.id}/model`).catch(() => ({}) as Model),
-          api<Scan[]>(`/exercises/${hit.id}/scans`).catch(() => [] as Scan[]),
+          api<Model>(`/exercises/${id}/model`).catch(() => ({}) as Model),
+          api<Scan[]>(`/exercises/${id}/scans`).catch(() => [] as Scan[]),
         ]);
 
         if (live) {
@@ -184,11 +206,17 @@ export default function ExerciseWorkout({
     return () => {
       live = false;
     };
-  }, [name, fallbackVideo]);
+  }, [name, fallbackVideo, mediaId]);
 
-  // Find the matching exercise in the backend and get its numeric ID.
+  // Numeric ID of this exercise in the backend: use the hand-matched CATALOG_IDS entry,
+  // and only search by exact name when there is none.
   useEffect(() => {
     if (!item) return;
+
+    if (catalogId !== undefined) {
+      setCatalogExerciseId(catalogId);
+      return;
+    }
 
     let live = true;
     setCatalogExerciseId(null);
@@ -212,10 +240,9 @@ export default function ExerciseWorkout({
     return () => {
       live = false;
     };
-  }, [item]);
+  }, [item, catalogId]);
 
-  // WGER API info (description, muscles, equipment, license, etc etc)
-  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
+  // Exercise info from our own API (description, muscles, equipment, license; originally imported from WGER)
   const [detail, setDetail] = useState<Detail | null>(null);
 
   useEffect(() => {
@@ -256,21 +283,62 @@ export default function ExerciseWorkout({
   }, [running]);
 
   // ---- rep counter ----
+  const [set, setSet] = useState(1);
+  const [reps, setReps] = useState(0);
+  const [weight, setWeight] = useState("");
+
   const targetSets = item?.sets ?? 3;
-  const targetReps = item?.reps ?? 10;
+  const baseReps = item?.reps ?? 10;
+
+  // Sets the adaptive engine prescribed for this exercise today.
+  // Empty without a stored plan (guest, or the plan could not be built).
+  const plannedExerciseId = catalogId ?? catalogExerciseId;
+
+  const plannedSets = useMemo(
+    () =>
+      day && plannedExerciseId != null
+        ? findPlannedSets(schedule, day.week, day.day, plannedExerciseId)
+        : [],
+    [schedule, day, plannedExerciseId],
+  );
+
+  const plannedSet = plannedSets.find((p) => p.set_number === set);
+
+  const targetReps = plannedSet
+    ? (plannedSet.target_reps ?? plannedSet.target_duration_seconds ?? baseReps)
+    : baseReps;
 
   const isTimed =
     item?.exercise.id === "plank" || item?.exercise.id === "wall-sit";
 
-  const needsRegression = targetReps <= 0;
+  const needsRegression = baseReps <= 0;
 
-  const [set, setSet] = useState(1);
-  const [reps, setReps] = useState(0);
+  // Weight is only entered for sets prescribed with an external or added load.
+  const weighted =
+    plannedSet?.load_basis === "external" || plannedSet?.load_basis === "added";
+
+  const weightValue =
+    weight !== ""
+      ? weight
+      : plannedSet?.target_weight_kg != null
+        ? String(plannedSet.target_weight_kg)
+        : "";
+
+  const weightNumber = Number(weightValue);
+
+  const weightKg =
+    weighted &&
+    weightValue !== "" &&
+    Number.isFinite(weightNumber) &&
+    weightNumber >= 0
+      ? weightNumber
+      : null;
 
   // ---- reset state when moving to a new exercise ----
   useEffect(() => {
     setSet(1);
     setReps(0);
+    setWeight("");
     setRunning(false);
     setElapsed(0);
     setCompletedSets([]);
@@ -297,7 +365,10 @@ export default function ExerciseWorkout({
       set_number: set,
       reps: isTimed ? null : reps,
       duration_seconds: isTimed ? actualSeconds : null,
+      weight_kg: weightKg,
       status: "completed",
+      load_basis: plannedSet?.load_basis,
+      prescription_set_id: plannedSet?.id,
     };
 
     setCompletedSets((current) => [...current, result]);
@@ -316,7 +387,10 @@ export default function ExerciseWorkout({
         set_number: set,
         reps: null,
         duration_seconds: null,
+        weight_kg: null,
         status: "skipped",
+        load_basis: plannedSet?.load_basis,
+        prescription_set_id: plannedSet?.id,
       },
     ]);
 
@@ -346,7 +420,10 @@ export default function ExerciseWorkout({
         set_number: set,
         reps: isTimed ? null : reps,
         duration_seconds: isTimed ? Math.floor(elapsed / 1000) : null,
+        weight_kg: weightKg,
         status: "completed",
+        load_basis: plannedSet?.load_basis,
+        prescription_set_id: plannedSet?.id,
       });
     }
 
@@ -362,13 +439,17 @@ export default function ExerciseWorkout({
         body: JSON.stringify({
           program_slug: slug,
           program_week: day.week,
-          program_day: day.number,
+          // Workout day inside the week (1-5), the same numbering the plan uses.
+          program_day: day.day,
           entries: setsToSave.map((completedSet) => ({
             exercise_id: catalogExerciseId,
             set_number: completedSet.set_number,
             reps: completedSet.reps,
             duration_seconds: completedSet.duration_seconds,
+            weight_kg: completedSet.weight_kg,
             status: completedSet.status,
+            load_basis: completedSet.load_basis,
+            prescription_set_id: completedSet.prescription_set_id,
           })),
         }),
       });
@@ -414,6 +495,8 @@ export default function ExerciseWorkout({
     isTimed,
     elapsed,
     reps,
+    weightKg,
+    plannedSet,
     slug,
     authLoading,
     uid,
@@ -729,6 +812,27 @@ export default function ExerciseWorkout({
                   />
 
                   <small>Target: {targetReps} reps</small>
+                </div>
+              )}
+
+              {weighted && (
+                <div>
+                  <label htmlFor="actual-weight">Weight used (kg)</label>
+
+                  <input
+                    id="actual-weight"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={2000}
+                    step={0.5}
+                    value={weightValue}
+                    disabled={allDone}
+                    onChange={(e) => setWeight(e.target.value)}
+                    className={s.repInput}
+                  />
+
+                  <small>Target: {plannedSet?.target_weight_kg} kg</small>
                 </div>
               )}
 

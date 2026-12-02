@@ -33,7 +33,7 @@ export const CATALOG_IDS: Record<string, number> = {
   "bodyweight-squat": 431,
   "reverse-lunge": 286,
   "glute-bridge": 85,
-  plant: 928,
+  plank: 928,
   "pike-push-up": 141,
   "mountain-climbers": 283,
   "bird-dog": 571,

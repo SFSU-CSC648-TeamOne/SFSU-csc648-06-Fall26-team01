@@ -1,4 +1,4 @@
-import type { Program, ScheduledDay } from "./programsData";
+import { CATALOG_IDS, type Program, type ScheduledDay } from "./programsData";
 
 export type BaselineResult = {
   exercise_id: string;
@@ -127,6 +127,82 @@ export function personalizeSchedule(
           ...item,
           sets,
           reps: clamp(Math.round(item.reps * ratio), 1, maxReps),
+        };
+      }),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Planned prescriptions from the adaptive engine (GET /adaptations/planned-schedule)
+// ---------------------------------------------------------------------------
+
+export type PlannedSet = {
+  id: number;
+  exercise_id: number;
+  set_number: number;
+  target_reps: number | null;
+  target_duration_seconds: number | null;
+  target_weight_kg: number | null;
+  load_basis: string;
+  is_optional: boolean;
+};
+
+export type PlannedDay = {
+  id: number;
+  program_slug: string;
+  program_week: number;
+  program_day: number; // workout day inside the week (1-5)
+  sets: PlannedSet[];
+};
+
+/** Planned sets of one exercise on one workout day, in set order. */
+export function findPlannedSets(
+  schedule: PlannedDay[],
+  week: number,
+  day: number,
+  exerciseId: number,
+): PlannedSet[] {
+  const planned = schedule.find(
+    (entry) => entry.program_week === week && entry.program_day === day,
+  );
+
+  return (planned?.sets ?? [])
+    .filter((item) => item.exercise_id === exerciseId)
+    .sort((a, b) => a.set_number - b.set_number);
+}
+
+/**
+ * Show the stored targets (including approved adjustments) instead of the
+ * values calculated from the baseline in the browser.
+ *
+ * Exercises without a stored plan, and exercises that need a regression
+ * (target of 0), keep their calculated values.
+ */
+export function applyPlannedTargets(
+  days: ScheduledDay[],
+  schedule: PlannedDay[],
+): ScheduledDay[] {
+  if (schedule.length === 0) return days;
+
+  return days.map((day) => {
+    if (day.rest) return day;
+
+    return {
+      ...day,
+      exercises: day.exercises.map((item) => {
+        const catalogId = CATALOG_IDS[item.exercise.id];
+
+        if (catalogId === undefined || item.reps <= 0) return item;
+
+        const sets = findPlannedSets(schedule, day.week, day.day, catalogId);
+
+        if (sets.length === 0) return item;
+
+        return {
+          ...item,
+          sets: sets.length,
+          reps: sets[0].target_reps ?? sets[0].target_duration_seconds ?? item.reps,
         };
       }),
     };
