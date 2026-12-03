@@ -266,7 +266,7 @@ def get_planned_schedule(
             ProgramInstance.program_slug == program,
             ProgramInstance.status == ProgramInstanceStatus.active.value,
         )
-        .order_by(ProgramInstance.created_at.desc(), ProgramInstance.id.desc())
+        .order_by(ProgramInstance.started_at.desc(), ProgramInstance.id.desc())
         .limit(1)
         .scalar_subquery()
     )

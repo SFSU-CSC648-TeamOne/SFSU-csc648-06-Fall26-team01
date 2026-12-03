@@ -35,7 +35,7 @@ class ProgramDay:
 class WeekScheme:
     sets: int
     reps: int
-    phase_type: Literal["training", "deload", "assessment"] | None = None
+    phase_type: Literal["training", "deload", "assessment"] = "training"
 
 
 @dataclass(frozen=True)

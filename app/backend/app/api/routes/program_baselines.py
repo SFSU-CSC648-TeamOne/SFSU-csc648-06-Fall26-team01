@@ -11,7 +11,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.errors import ValidationFailed
 from app.models import User
 from app.models.program_baseline import ProgramBaseline
-from app.models.program_baseline import ProgramBaseline, ProgramInstanceStatus
+from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.services.baseline_enrollment import enroll_from_baseline
 
 logger = logging.getLogger(__name__)
