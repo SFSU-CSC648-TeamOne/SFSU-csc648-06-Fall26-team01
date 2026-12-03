@@ -1735,3 +1735,361 @@ footer {
     transition: none;
   }
 }
+
+/* HOMEPAGE FEATURE CARDS */
+
+.site .feature h3 {
+  margin-top: 155px;
+  color: #6F91FF;
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  background: none;
+  text-decoration: none;
+}
+
+.site .feature h3::before {
+  display: none;
+  content: none;
+}
+
+.site .feature p {
+  max-width: 190px;
+  margin-top: 15px;
+  color: #D8DEE9;
+  font-size: 12px;
+  line-height: 1.7;
+  font-weight: 400;
+}
+
+.site .feature:hover h3 {
+  color: #A7D46F;
+  transition: color 0.2s ease;
+}
+
+@media (max-width: 650px) {
+  .site .feature h3 {
+    margin-top: 100px;
+    font-size: 20px;
+  }
+}
+
+/* Homepage workout catalog container */
+.catalog-ui {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  position: relative;
+  padding: clamp(16px, 2.2vw, 30px);
+
+  border: 1px solid rgba(145, 165, 210, 0.13);
+  border-radius: 20px;
+
+  background:
+    radial-gradient(
+      ellipse at 10% 0%,
+      rgba(79, 124, 255, 0.10),
+      transparent 55%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(36, 41, 55, 0.94),
+      rgba(20, 25, 34, 0.96)
+    );
+
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
+
+  backdrop-filter: blur(18px);
+}
+
+/* Subtle highlight along the top edge */
+.catalog-ui::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(100, 140, 255, 0.45),
+    transparent
+  );
+
+  pointer-events: none;
+}
+
+.catalog-ui > * {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .catalog-ui {
+    padding: 12px;
+    border-radius: 14px;
+  }
+}
+
+/* =========================================
+   HOMEPAGE HERO FEATURE SHOWCASE
+========================================= */
+
+.hero-product {
+  width: 100%;
+  min-width: 0;
+}
+
+.hero-showcase {
+  position: relative;
+  width: 100%;
+  padding: 0 22px 32px 0;
+  color: var(--off-white, #f4f1ea);
+  box-sizing: border-box;
+}
+
+.showcase-window {
+  position: relative;
+  min-height: 510px;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 85% 85%,
+      rgba(79, 124, 255, 0.17),
+      transparent 45%
+    ),
+    #242932;
+  border: 1px solid rgba(244, 241, 234, 0.16);
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.3);
+  animation: showcaseEnter 0.55s ease both;
+}
+
+@keyframes showcaseEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.showcase-top {
+  min-height: 48px;
+  padding: 0 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid rgba(244, 241, 234, 0.12);
+  color: #a0a9b8;
+  font: 9px "DM Mono", monospace;
+  letter-spacing: 0.1em;
+}
+
+.showcase-ready {
+  color: var(--lime, #a7d46f);
+  white-space: nowrap;
+}
+
+.showcase-content {
+  padding: clamp(30px, 4vw, 52px);
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.showcase-label {
+  color: var(--blue, #4f7cff);
+  font: 10px "DM Mono", monospace;
+  letter-spacing: 0.14em;
+}
+
+.showcase-content h2 {
+  max-width: 550px;
+  margin: 22px 0 16px;
+  color: var(--off-white, #f4f1ea);
+  font-size: clamp(34px, 4vw, 55px);
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+
+.showcase-description {
+  max-width: 470px;
+  margin: 0;
+  color: #c0c7d2;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.showcase-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 34px;
+}
+
+.showcase-stats > div {
+  min-width: 0;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(244, 241, 234, 0.1);
+}
+
+.showcase-stats span {
+  display: block;
+  margin-bottom: 12px;
+  color: #9da8b8;
+  font: 9px "DM Mono", monospace;
+  letter-spacing: 0.08em;
+}
+
+.showcase-stats strong {
+  display: block;
+  color: var(--off-white, #f4f1ea);
+  font-size: clamp(20px, 2.5vw, 30px);
+  line-height: 1.2;
+}
+
+.showcase-stats .showcase-date {
+  font-size: clamp(13px, 1.5vw, 18px);
+}
+
+.showcase-progress {
+  height: 4px;
+  margin-top: 28px;
+  background: rgba(244, 241, 234, 0.12);
+  overflow: hidden;
+}
+
+.showcase-progress > div {
+  height: 100%;
+  background: var(--blue, #4f7cff);
+  transition: width 0.5s ease;
+}
+
+.showcase-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  color: #9da8b8;
+  font: 9px "DM Mono", monospace;
+  letter-spacing: 0.07em;
+}
+
+.showcase-footer a {
+  color: #91aaff;
+  text-decoration: none;
+}
+
+.showcase-footer a:hover {
+  color: #fff;
+}
+
+.showcase-floating {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 210px;
+  padding: 18px 20px;
+  background: var(--off-white, #f4f1ea);
+  color: #171a1f;
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.3);
+}
+
+.showcase-floating span,
+.showcase-floating small {
+  display: block;
+  color: #727b88;
+  font: 8px "DM Mono", monospace;
+  letter-spacing: 0.09em;
+}
+
+.showcase-floating strong {
+  display: block;
+  margin: 10px 0;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.showcase-dots {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+
+.showcase-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #788394;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.showcase-dots button.active {
+  width: 28px;
+  background: var(--blue, #4f7cff);
+  opacity: 1;
+}
+
+@media (max-width: 1100px) {
+  .showcase-window {
+    min-height: 470px;
+  }
+
+  .showcase-content {
+    min-height: 380px;
+  }
+}
+
+@media (max-width: 700px) {
+  .hero-showcase {
+    padding: 0 0 30px;
+  }
+
+  .showcase-content {
+    padding: 28px 20px;
+  }
+
+  .showcase-content h2 {
+    font-size: 36px;
+  }
+
+  .showcase-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .showcase-floating {
+    width: 175px;
+  }
+
+  .showcase-top {
+    padding: 0 12px;
+    font-size: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase-window {
+    animation: none;
+  }
+}

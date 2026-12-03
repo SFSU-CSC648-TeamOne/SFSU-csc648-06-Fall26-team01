@@ -1,3 +1,4 @@
+
 // Program data for the BW and LDW programs.
 // Each program = a pool of 10 exercises, combined into 5 workout days per week, for 4 weeks.
 // Days 6 and 7 of every week are rest days (28 calendar days, 20 workout days).
@@ -9,10 +10,10 @@ export type Exercise = {
   name: string;
   muscle: string;
   equipment: string;
-  baseMinutes: number; // minutes in week 1 (sets + rest)
-  /** Name of the exercise in the database whose video/scans to show. Leave out when it is the same as `name`. */
+  baseMinutes: number;
+  /** Name of the exercise in the database whose video/scans to show. */
   demo?: string;
-  /** Video file in public/ to show when the database has no video for `demo` (or `name`). */
+  /** Video file in public/ to show when the database has no video. */
   video?: string;
 };
 
@@ -22,13 +23,9 @@ export type DayTemplate = {
   items: { exerciseId: string; role: Role }[];
 };
 
-// adding WGER exercise id that corresponds to the
-// exercise in our programs
-
-// -- used localhost:8000/api/docs -> /api/exercises
-// to find the id for each exercise in our programs
+// WGER exercise IDs
 export const CATALOG_IDS: Record<string, number> = {
-  // bodyweight (bw) exercises matched from WGER
+  // Bodyweight
   "push-up": 930,
   "bodyweight-squat": 431,
   "reverse-lunge": 286,
@@ -40,7 +37,7 @@ export const CATALOG_IDS: Record<string, number> = {
   "bench-dip": 434,
   burpee: 38,
 
-  // loaded / weights (ldw) exercises matched from WGER
+  // Loaded / weights
   "barbell-bench-press": 927,
   "barbell-back-squat": 704,
   "romanian-deadlift": 157,
@@ -53,7 +50,7 @@ export const CATALOG_IDS: Record<string, number> = {
   "cable-fly": 636,
 };
 
-/** program exercise slug -> KinemIQ 3D dummy animation (files live in public/about/) */
+/** Program exercise slug -> KinemIQ 3D dummy animation. */
 export const DUMMY_MODELS: Record<string, { url: string; clip: string }> = {
   "push-up": { url: "/about/Push_up.glb", clip: "Push_up" },
   "bodyweight-squat": {
@@ -70,8 +67,8 @@ export type Program = {
   description: string;
   equipment: string[];
   exercises: Exercise[];
-  days: DayTemplate[]; // exactly 5 templates
-  weekSchemes: { sets: number; reps: number; minutesFactor: number }[]; // exactly 4
+  days: DayTemplate[];
+  weekSchemes: { sets: number; reps: number; minutesFactor: number }[];
 };
 
 export const WEEKS = 4;
@@ -93,6 +90,7 @@ const BW: Program = {
       muscle: "Chest",
       equipment: "None",
       baseMinutes: 5,
+      video: "/DemoVideos/Inclined%20Pushup.MOV",
     },
     {
       id: "bodyweight-squat",
@@ -125,6 +123,7 @@ const BW: Program = {
       muscle: "Core",
       equipment: "Mat",
       baseMinutes: 3,
+      video: "/DemoVideos/Plank.mov",
     },
     {
       id: "pike-push-up",
@@ -244,6 +243,7 @@ const LDW: Program = {
       muscle: "Chest",
       equipment: "Barbell, bench",
       baseMinutes: 7,
+      video: "/DemoVideos/DB%20Chestpress.MOV",
     },
     {
       id: "barbell-back-squat",
@@ -267,6 +267,7 @@ const LDW: Program = {
       muscle: "Back",
       equipment: "Cable machine",
       baseMinutes: 6,
+      video: "/DemoVideos/Pullup.MOV",
     },
     {
       id: "dumbbell-shoulder-press",
@@ -274,6 +275,7 @@ const LDW: Program = {
       muscle: "Shoulders",
       equipment: "Dumbbells",
       baseMinutes: 6,
+      video: "/DemoVideos/DB%20shoulder%20raise.MOV",
     },
     {
       id: "dumbbell-row",
@@ -384,7 +386,7 @@ export function getProgram(slug: string): Program | undefined {
 // ---------- derived schedule ----------
 
 export type ScheduledExercise = {
-  key: string; // unique within the program: w{week}-d{day}-{exerciseId}
+  key: string;
   exercise: Exercise;
   role: Role;
   sets: number;
@@ -393,9 +395,9 @@ export type ScheduledExercise = {
 };
 
 export type ScheduledDay = {
-  week: number; // 1..4
-  day: number; // 1..7 inside the week
-  number: number; // 1..28 across the program
+  week: number;
+  day: number;
+  number: number;
   rest: boolean;
   title: string;
   focus: string;
@@ -408,10 +410,13 @@ export type ScheduledDay = {
 export function buildSchedule(program: Program): ScheduledDay[] {
   const byId = new Map(program.exercises.map((e) => [e.id, e]));
   const days: ScheduledDay[] = [];
+
   for (let week = 1; week <= WEEKS; week++) {
     const scheme = program.weekSchemes[week - 1];
+
     for (let day = 1; day <= DAYS_PER_WEEK; day++) {
       const number = (week - 1) * DAYS_PER_WEEK + day;
+
       if (day > WORKOUT_DAYS_PER_WEEK) {
         days.push({
           week,
@@ -427,30 +432,40 @@ export function buildSchedule(program: Program): ScheduledDay[] {
         });
         continue;
       }
+
       const tpl = program.days[day - 1];
+
       const exercises: ScheduledExercise[] = tpl.items.map(
         ({ exerciseId, role }) => {
           const exercise = byId.get(exerciseId);
-          if (!exercise)
+
+          if (!exercise) {
             throw new Error(
               `Unknown exercise ${exerciseId} in ${program.slug}`,
             );
+          }
+
           return {
             key: `w${week}-d${day}-${exerciseId}`,
             exercise,
             role,
             sets: scheme.sets,
             reps: scheme.reps,
-            minutes: Math.round(exercise.baseMinutes * scheme.minutesFactor),
+            minutes: Math.round(
+              exercise.baseMinutes * scheme.minutesFactor,
+            ),
           };
         },
       );
+
       const core = exercises
         .filter((e) => e.role === "core")
         .reduce((s, e) => s + e.minutes, 0);
+
       const opt = exercises
         .filter((e) => e.role === "accessory")
         .reduce((s, e) => s + e.minutes, 0);
+
       days.push({
         week,
         day,
@@ -465,6 +480,7 @@ export function buildSchedule(program: Program): ScheduledDay[] {
       });
     }
   }
+
   return days;
 }
 
