@@ -259,24 +259,33 @@ def get_planned_schedule(
     approved adjustments) and to link each logged set to its
     prescription, which the adaptive engine reads.
     """
-    active_instance_id = (
+    # Prefer an active enrollment, but retain the latest completed plan for review.
+    instance_id = db.scalar(
         select(ProgramInstance.id)
         .where(
             ProgramInstance.user_id == user.id,
             ProgramInstance.program_slug == program,
-            ProgramInstance.status == ProgramInstanceStatus.active.value,
+            ProgramInstance.status.in_([
+                ProgramInstanceStatus.active.value,
+                ProgramInstanceStatus.completed.value,
+            ]),
         )
-        .order_by(ProgramInstance.started_at.desc(), ProgramInstance.id.desc())
+        .order_by(
+            (ProgramInstance.status == ProgramInstanceStatus.active.value).desc(),
+            ProgramInstance.started_at.desc(),
+            ProgramInstance.id.desc(),
+        )
         .limit(1)
-        .scalar_subquery()
     )
-    
+    if instance_id is None:
+        return []
+
     statement = (
         select(WorkoutPrescription)
         .options(selectinload(WorkoutPrescription.sets))
         .where(
-            WorkoutPrescription.program_instance_id == active_instance_id,
             WorkoutPrescription.user_id == user.id,
+            WorkoutPrescription.program_instance_id == instance_id,
             WorkoutPrescription.program_slug == program,
         )
         .order_by(

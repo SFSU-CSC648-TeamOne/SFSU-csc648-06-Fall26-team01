@@ -1,6 +1,18 @@
 name: Backend Tests
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/backend/**"
+      - ".github/workflows/backend-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "app/backend/**"
+      - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 
 permissions:

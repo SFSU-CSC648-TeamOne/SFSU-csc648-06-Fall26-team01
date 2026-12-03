@@ -26,6 +26,7 @@ from app.models.program_instance import ProgramInstance
 from app.models import PerformanceEntry, User, WorkoutRecord
 from app.repositories import catalog as catalog_repo
 from app.repositories import workouts as repo
+from app.services.prescription_completion import sync_prescription_status
 from app.schemas.workouts import (
     EntryOut,
     ExerciseTotals,
@@ -334,6 +335,18 @@ def create_record(
 
         db.flush()
         record_id = record.id
+
+        # Mark the prescriptions this workout finished (and the
+        # program instance, once its last prescription is done).
+        sync_prescription_status(
+            db,
+            {
+                entry.prescription_set_id
+                for entry in data.entries
+                if entry.prescription_set_id is not None
+            },
+        )
+
         db.commit()
 
     except Exception:
