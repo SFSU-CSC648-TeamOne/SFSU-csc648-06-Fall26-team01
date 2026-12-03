@@ -1,7 +1,10 @@
 
 .catalog {
+  position: relative;
   width: 100%;
+  min-width: 0;
   color: #f4f5f2;
+  background: transparent;
 }
 
 /* FILTER BAR */
@@ -397,11 +400,16 @@
 .catalogFooter {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-top: 18px;
-  padding: 14px 2px 2px;
-  border-top: 1px solid #303a35;
-  color: #829080;
+
+  margin-top: 22px;
+  padding: 16px 2px 4px;
+
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+
+  color: #929eae;
   font-family: "DM Mono", monospace;
   font-size: 9px;
   letter-spacing: 1.2px;

@@ -66,6 +66,7 @@ class ScheduledSetOut(BaseModel):
 
 class ScheduledPrescriptionOut(BaseModel):
     id: int
+    program_instance_id: int
     program_slug: str
     program_week: int
     program_day: int
@@ -256,29 +257,37 @@ def get_planned_schedule(
     approved adjustments) and to link each logged set to its
     prescription, which the adaptive engine reads.
     """
-
+    active_instance_id = (
+        select(ProgramInstance.id)
+        .where(
+            ProgramInstance.user_id == user.id,
+            ProgramInstance.program_slug == program,
+            ProgramInstance.status == ProgramInstanceStatus.active.value,
+        )
+        .order_by(ProgramInstance.started_at.desc(), ProgramInstance.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    
     statement = (
         select(WorkoutPrescription)
-        .join(
-            ProgramInstance,
-            WorkoutPrescription.program_instance_id == ProgramInstance.id,
-        )
         .options(selectinload(WorkoutPrescription.sets))
         .where(
+            WorkoutPrescription.program_instance_id == active_instance_id,
             WorkoutPrescription.user_id == user.id,
             WorkoutPrescription.program_slug == program,
-            ProgramInstance.status == ProgramInstanceStatus.active.value,
         )
         .order_by(
             WorkoutPrescription.program_week,
             WorkoutPrescription.program_day,
+            WorkoutPrescription.id,
         )
-        .limit(100)
     )
 
     return [
         ScheduledPrescriptionOut(
             id=prescription.id,
+            program_instance_id=prescription.program_instance_id,
             program_slug=prescription.program_slug,
             program_week=prescription.program_week,
             program_day=prescription.program_day,

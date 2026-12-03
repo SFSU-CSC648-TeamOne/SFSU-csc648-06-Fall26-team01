@@ -6,7 +6,6 @@ from app.models.enums import PrescriptionStatus
 from app.models.program_baseline import ProgramBaseline
 from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.models.prescription import WorkoutPrescription
-from app.models.program_phase import ProgramPhaseType
 from app.services.program_definitions import (
     get_program_definition,
     required_exercise_slugs,
@@ -42,11 +41,15 @@ def enroll_from_baseline(
         slug: CATALOG_EXERCISE_IDS[slug] for slug in required_exercise_slugs(program)
     }
 
-    phases = {
-        (week, day): ProgramPhaseType.training.value
-        for week in range(1, program.week_count + 1)
-        for day in range(1, program.workout_days_per_week + 1)
-    }
+    phases: dict[tuple[int, int], str] = {}
+    for week, scheme in enumerate(program.weeks, start=1):
+        phase = scheme.phase_type
+        if phase is None:
+            raise ValidationFailed(
+                f"Program {program.slug} is missing a phase for week {week}."
+            )
+        for day in range(1, program.workout_days_per_week + 1):
+            phases[(week, day)] = phase
 
     specs = compute_targets(program, baseline.results)
 

@@ -20,7 +20,6 @@ import {
 } from "../../../programsData";
 import s from "./exercise.module.css";
 import { useProgramPrescription } from "../../../useProgramPrescription";
-import { findPlannedSets, type PlannedDay } from "../../../prescription";
 
 const ScanViewer = dynamic(
   () => import("../../../../../components/ScanViewer"),
@@ -40,9 +39,6 @@ const DummyViewer = dynamic(
 
 type Found = { id: number; name: string };
 
-// Stable empty list, so the hook's default does not change on every render.
-const NO_SCHEDULE: PlannedDay[] = [];
-
 type Scan = {
   position: number;
   label: string;
@@ -52,7 +48,6 @@ type Scan = {
 
 type Model = { video_url?: string | null };
 
-// adding a type and helper
 type Detail = {
   description?: string | null;
   primary_muscles?: string[];
@@ -62,7 +57,6 @@ type Detail = {
   license_author?: string | null;
 };
 
-// hides text
 const usable = (t?: string | null) => {
   const x = (t ?? "").trim();
   return x.length >= 20 && !x.startsWith("Custom description created by");
@@ -75,7 +69,7 @@ const clock = (ms: number) => {
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 };
 
-/** One exercise of a program day: video on top, two Niantic scans below, big timer + rep counter on the right. */
+/** One exercise of a program day. */
 export default function ExerciseWorkout({
   slug,
   exKey,
@@ -89,21 +83,16 @@ export default function ExerciseWorkout({
   const program = getProgram(slug)!;
 
   const templateDays = useMemo(() => buildSchedule(program), [program]);
-
   const {
     days,
-    baseline,
-    schedule = NO_SCHEDULE,
     loading: baselineLoading,
     error: baselineError,
-  } = useProgramPrescription(
-    program,
-    templateDays,
-    user?.id ?? null,
-    authLoading,
-  );
+    refresh,
+  } = useProgramPrescription(program, templateDays, user?.id ?? null, authLoading);
 
-  const day = days.find((d) => d.exercises.some((e) => e.key === exKey));
+  const day = days.find((d) =>
+    d.exercises.some((e) => e.key === exKey),
+  );
 
   // Same order as the program page: core exercises first, then optional ones.
   const list = useMemo(
@@ -121,76 +110,52 @@ export default function ExerciseWorkout({
   const item = list[index];
   const dummy = item ? DUMMY_MODELS[item.exercise.id] : undefined;
 
-  // ---- media from the backend (matched by exact exercise name) ----
+  // ---- media from the backend ----
   const [video, setVideo] = useState<string | null>(null);
   const [scans, setScans] = useState<Scan[]>([]);
 
-  // Numeric exercise ID returned by our backend (WGER catalog ID).
-  const [catalogExerciseId, setCatalogExerciseId] = useState<number | null>(
-    null,
-  );
+  const [catalogExerciseId, setCatalogExerciseId] =
+    useState<number | null>(null);
 
-  // Keep track of completed sets instead of losing reps when moving to the next set.
   type RecordedSet = {
     set_number: number;
     reps: number | null;
     duration_seconds: number | null;
-    weight_kg: number | null;
     status: "completed" | "skipped";
-    // From the stored plan; the adaptive engine reads these.
-    load_basis?: string;
-    prescription_set_id?: number;
   };
 
   const [completedSets, setCompletedSets] = useState<RecordedSet[]>([]);
-
-  // Track saving so users can't accidentally submit twice.
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-
   const [mediaLoading, setMediaLoading] = useState(true);
 
-  // Video and scans are looked up by this database name (the `demo` field in programsData.ts, else the exercise name).
-  const name = item ? (item.exercise.demo ?? item.exercise.name) : undefined;
+  const name = item
+    ? item.exercise.demo ?? item.exercise.name
+    : undefined;
 
-  // Video file in public/ (the `video` field in programsData.ts), used when the database has no video for `name`.
   const fallbackVideo = item?.exercise.video ?? null;
-
-  // Database id of the exercise, matched by hand in CATALOG_IDS (programsData.ts).
-  // Used for logging, details and media, because database names rarely equal our program names exactly.
-  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
-
-  // Exercises with a `demo` name keep the old lookup by that database name.
-  const mediaId = item?.exercise.demo ? undefined : catalogId;
 
   useEffect(() => {
     if (!name) return;
 
     let live = true;
 
-    // This component is reused when moving to the next exercise, so clear the previous one's media first.
     setVideo(fallbackVideo);
     setScans([]);
     setMediaLoading(true);
 
     (async () => {
       try {
-        let id = mediaId;
+        const page = await api<{ items: Found[] }>(
+          `/exercises?q=${encodeURIComponent(name)}&limit=50`,
+        );
 
-        if (id === undefined) {
-          const page = await api<{ items: Found[] }>(
-            `/exercises?q=${encodeURIComponent(name)}&limit=50`,
-          );
-
-          const hit = page.items.find((x) => norm(x.name) === norm(name));
-          if (!hit) return;
-
-          id = hit.id;
-        }
+        const hit = page.items.find((x) => norm(x.name) === norm(name));
+        if (!hit) return;
 
         const [m, sc] = await Promise.all([
-          api<Model>(`/exercises/${id}/model`).catch(() => ({}) as Model),
-          api<Scan[]>(`/exercises/${id}/scans`).catch(() => [] as Scan[]),
+          api<Model>(`/exercises/${hit.id}/model`).catch(() => ({}) as Model),
+          api<Scan[]>(`/exercises/${hit.id}/scans`).catch(() => [] as Scan[]),
         ]);
 
         if (live) {
@@ -198,6 +163,7 @@ export default function ExerciseWorkout({
           setScans([...sc].sort((a, b) => a.position - b.position));
         }
       } catch {
+        // Keep the local fallback video if the media lookup fails.
       } finally {
         if (live) setMediaLoading(false);
       }
@@ -206,17 +172,11 @@ export default function ExerciseWorkout({
     return () => {
       live = false;
     };
-  }, [name, fallbackVideo, mediaId]);
+  }, [name, fallbackVideo]);
 
-  // Numeric ID of this exercise in the backend: use the hand-matched CATALOG_IDS entry,
-  // and only search by exact name when there is none.
+  // Find the matching exercise in the backend.
   useEffect(() => {
     if (!item) return;
-
-    if (catalogId !== undefined) {
-      setCatalogExerciseId(catalogId);
-      return;
-    }
 
     let live = true;
     setCatalogExerciseId(null);
@@ -240,9 +200,10 @@ export default function ExerciseWorkout({
     return () => {
       live = false;
     };
-  }, [item, catalogId]);
+  }, [item]);
 
-  // Exercise info from our own API (description, muscles, equipment, license; originally imported from WGER)
+  // WGER exercise details.
+  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
   const [detail, setDetail] = useState<Detail | null>(null);
 
   useEffect(() => {
@@ -262,7 +223,7 @@ export default function ExerciseWorkout({
     };
   }, [catalogId]);
 
-  // ---- big timer (stopwatch) ----
+  // ---- big timer ----
   const [elapsed, setElapsed] = useState(0);
   const [running, setRunning] = useState(false);
   const startedAt = useRef(0);
@@ -283,62 +244,21 @@ export default function ExerciseWorkout({
   }, [running]);
 
   // ---- rep counter ----
-  const [set, setSet] = useState(1);
-  const [reps, setReps] = useState(0);
-  const [weight, setWeight] = useState("");
-
   const targetSets = item?.sets ?? 3;
-  const baseReps = item?.reps ?? 10;
-
-  // Sets the adaptive engine prescribed for this exercise today.
-  // Empty without a stored plan (guest, or the plan could not be built).
-  const plannedExerciseId = catalogId ?? catalogExerciseId;
-
-  const plannedSets = useMemo(
-    () =>
-      day && plannedExerciseId != null
-        ? findPlannedSets(schedule, day.week, day.day, plannedExerciseId)
-        : [],
-    [schedule, day, plannedExerciseId],
-  );
-
-  const plannedSet = plannedSets.find((p) => p.set_number === set);
-
-  const targetReps = plannedSet
-    ? (plannedSet.target_reps ?? plannedSet.target_duration_seconds ?? baseReps)
-    : baseReps;
+  const targetReps = item?.reps ?? 10;
 
   const isTimed =
     item?.exercise.id === "plank" || item?.exercise.id === "wall-sit";
 
-  const needsRegression = baseReps <= 0;
+  const needsRegression = targetReps <= 0;
 
-  // Weight is only entered for sets prescribed with an external or added load.
-  const weighted =
-    plannedSet?.load_basis === "external" || plannedSet?.load_basis === "added";
+  const [set, setSet] = useState(1);
+  const [reps, setReps] = useState(0);
 
-  const weightValue =
-    weight !== ""
-      ? weight
-      : plannedSet?.target_weight_kg != null
-        ? String(plannedSet.target_weight_kg)
-        : "";
-
-  const weightNumber = Number(weightValue);
-
-  const weightKg =
-    weighted &&
-    weightValue !== "" &&
-    Number.isFinite(weightNumber) &&
-    weightNumber >= 0
-      ? weightNumber
-      : null;
-
-  // ---- reset state when moving to a new exercise ----
+  // Reset state when moving to a new exercise.
   useEffect(() => {
     setSet(1);
     setReps(0);
-    setWeight("");
     setRunning(false);
     setElapsed(0);
     setCompletedSets([]);
@@ -354,21 +274,18 @@ export default function ExerciseWorkout({
     (isTimed ? elapsed >= targetReps * 1000 : reps >= targetReps);
 
   const nextSet = () => {
-    if (allDone) return;
+    if (allDone || needsRegression) return;
 
     const actualSeconds = Math.floor(elapsed / 1000);
-
     const hasPerformance = isTimed ? actualSeconds > 0 : reps > 0;
+
     if (!hasPerformance) return;
 
     const result: RecordedSet = {
       set_number: set,
       reps: isTimed ? null : reps,
       duration_seconds: isTimed ? actualSeconds : null,
-      weight_kg: weightKg,
       status: "completed",
-      load_basis: plannedSet?.load_basis,
-      prescription_set_id: plannedSet?.id,
     };
 
     setCompletedSets((current) => [...current, result]);
@@ -379,7 +296,7 @@ export default function ExerciseWorkout({
   };
 
   const skipSet = () => {
-    if (allDone) return;
+    if (allDone || needsRegression) return;
 
     setCompletedSets((current) => [
       ...current,
@@ -387,10 +304,7 @@ export default function ExerciseWorkout({
         set_number: set,
         reps: null,
         duration_seconds: null,
-        weight_kg: null,
         status: "skipped",
-        load_basis: plannedSet?.load_basis,
-        prescription_set_id: plannedSet?.id,
       },
     ]);
 
@@ -414,16 +328,12 @@ export default function ExerciseWorkout({
 
     const setsToSave = [...completedSets];
 
-    // Include the current set if it is complete but has not been recorded yet.
     if (setComplete && !allDone) {
       setsToSave.push({
         set_number: set,
         reps: isTimed ? null : reps,
         duration_seconds: isTimed ? Math.floor(elapsed / 1000) : null,
-        weight_kg: weightKg,
         status: "completed",
-        load_basis: plannedSet?.load_basis,
-        prescription_set_id: plannedSet?.id,
       });
     }
 
@@ -439,17 +349,13 @@ export default function ExerciseWorkout({
         body: JSON.stringify({
           program_slug: slug,
           program_week: day.week,
-          // Workout day inside the week (1-5), the same numbering the plan uses.
-          program_day: day.day,
+          program_day: day.number,
           entries: setsToSave.map((completedSet) => ({
             exercise_id: catalogExerciseId,
             set_number: completedSet.set_number,
             reps: completedSet.reps,
             duration_seconds: completedSet.duration_seconds,
-            weight_kg: completedSet.weight_kg,
             status: completedSet.status,
-            load_basis: completedSet.load_basis,
-            prescription_set_id: completedSet.prescription_set_id,
           })),
         }),
       });
@@ -495,8 +401,6 @@ export default function ExerciseWorkout({
     isTimed,
     elapsed,
     reps,
-    weightKg,
-    plannedSet,
     slug,
     authLoading,
     uid,
@@ -521,22 +425,18 @@ export default function ExerciseWorkout({
       <>
         <Navbar />
         <main className={s.page}>
-          <p className={s.banner}>Error loading baseline.</p>
-        </main>
-      </>
-    );
-  }
-
-  if (user && !baseline) {
-    return (
-      <>
-        <Navbar />
-        <main className={s.page}>
-          <h1>Assessment required</h1>
-          <p>Complete your program baseline before training.</p>
-          <Link href={`/assessment/${slug}`} className={s.back}>
-            Take assessment →
-          </Link>
+          <p className={s.banner} role="alert">
+            {baselineError}
+          </p>
+          <button
+            type="button"
+            className={s.btnStart}
+            onClick={() => {
+              refresh();
+            }}
+          >
+            Try Again
+          </button>
         </main>
       </>
     );
@@ -564,9 +464,37 @@ export default function ExerciseWorkout({
       <Navbar />
 
       <main className={s.page}>
-        <Link href={`/programs/${slug}`} className={s.back}>
-          ← {program.name} · Day {day.number}
-        </Link>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 16,
+            flexWrap: "wrap",
+            marginBottom: 20,
+          }}
+        >
+          <Link href={`/programs/${slug}`} className={s.back}>
+            ← {program.name} · Day {day.number}
+          </Link>
+
+          <Link
+            href={`/programs/${slug}`}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "10px 16px",
+              border: "1px solid rgba(255,255,255,0.2)",
+              borderRadius: 8,
+              color: "inherit",
+              textDecoration: "none",
+              fontSize: 13,
+            }}
+          >
+            Exit exercise
+          </Link>
+        </div>
 
         <header className={s.head}>
           <p className={s.kicker}>
@@ -578,7 +506,6 @@ export default function ExerciseWorkout({
           <h1 className={s.h1}>{item.exercise.name}</h1>
 
           <p className={s.meta}>
-            {" "}
             {needsRegression
               ? "Exercise regression required"
               : `${item.sets} sets × ${item.reps} ${
@@ -589,8 +516,47 @@ export default function ExerciseWorkout({
           </p>
         </header>
 
+        {needsRegression && (
+          <section
+            className={s.regressionNavigation}
+            aria-label="Regression navigation"
+          >
+            <div className={s.regressionCopy}>
+              <strong>This exercise needs to be adjusted.</strong>
+              <p>
+                You can leave this exercise and return to your program or move
+                to another exercise. Your workout will not be marked complete.
+              </p>
+            </div>
+
+            <div className={s.regressionActions}>
+              <Link href={`/programs/${slug}`} className={s.regressionBack}>
+                ← Back to program
+              </Link>
+
+              {prev && (
+                <Link
+                  href={`/programs/${slug}/exercise/${prev.key}`}
+                  className={s.regressionSecondary}
+                >
+                  ← Previous exercise
+                </Link>
+              )}
+
+              {next && (
+                <Link
+                  href={`/programs/${slug}/exercise/${next.key}`}
+                  className={s.regressionSecondary}
+                >
+                  Next exercise →
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
+
         <div className={s.layout}>
-          {/* LEFT: video on top, details, Niantic scans below */}
+          {/* LEFT: video, details, and posture scans */}
           <div className={s.media}>
             <section className={s.card} aria-label="Exercise video">
               <div className={s.cardTop}>
@@ -710,7 +676,7 @@ export default function ExerciseWorkout({
             </section>
           </div>
 
-          {/* RIGHT: big timer + rep counter */}
+          {/* RIGHT: timer and rep counter */}
           <aside className={s.side} aria-label="Timer and rep counter">
             <section className={s.panel}>
               <p className={s.label}>Timer</p>
@@ -764,7 +730,6 @@ export default function ExerciseWorkout({
               </div>
 
               <p className={s.reps} role="status" aria-live="polite">
-                {" "}
                 {isTimed
                   ? Math.floor(elapsed / 1000)
                   : allDone
@@ -789,7 +754,7 @@ export default function ExerciseWorkout({
                     max={1000}
                     step={1}
                     value={reps}
-                    disabled={allDone}
+                    disabled={allDone || needsRegression}
                     onChange={(e) => {
                       const value = e.target.value;
 
@@ -815,79 +780,71 @@ export default function ExerciseWorkout({
                 </div>
               )}
 
-              {weighted && (
-                <div>
-                  <label htmlFor="actual-weight">Weight used (kg)</label>
+              <div className={s.repAdjustments}>
+                <button
+                  type="button"
+                  className={s.btnGhost}
+                  onClick={() => setReps((current) => Math.max(0, current - 1))}
+                  disabled={allDone || isTimed || reps === 0}
+                  aria-label="Remove one rep"
+                >
+                  −1 Rep
+                </button>
 
-                  <input
-                    id="actual-weight"
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={2000}
-                    step={0.5}
-                    value={weightValue}
-                    disabled={allDone}
-                    onChange={(e) => setWeight(e.target.value)}
-                    className={s.repInput}
-                  />
-
-                  <small>Target: {plannedSet?.target_weight_kg} kg</small>
-                </div>
-              )}
-
-              <button
-                type="button"
-                className={s.btnStart}
-                onClick={() => {
-                  if (needsRegression || allDone) return;
-
-                  if (isTimed) {
-                    setRunning((r) => !r);
-                    return;
+                <button
+                  type="button"
+                  aria-label="Count one rep"
+                  className={s.btnStart}
+                  onClick={() => {
+                    if (needsRegression || allDone || isTimed) return;
+                    if (reps < targetReps) {
+                      setReps((current) => Math.min(current + 1, targetReps));
+                    }
+                  }}
+                  disabled={
+                    needsRegression ||
+                    allDone ||
+                    isTimed ||
+                    reps >= targetReps
                   }
-
-                  if (reps < targetReps) {
-                    setReps((current) => Math.min(current + 1, targetReps));
-                  }
-                }}
-                disabled={
-                  needsRegression ||
-                  allDone ||
-                  (isTimed ? elapsed >= targetReps * 1000 : reps >= targetReps)
-                }
-              >
-                {needsRegression
-                  ? "REGRESSION NEEDED"
-                  : allDone
-                    ? "DONE"
-                    : setComplete
-                      ? "SET COMPLETE"
-                      : isTimed
-                        ? "USE TIMER"
+                >
+                  {needsRegression
+                    ? "REGRESSION NEEDED"
+                    : allDone
+                      ? "DONE"
+                      : setComplete
+                        ? "SET COMPLETE"
                         : "+1 REP"}
-              </button>
+                </button>
+              </div>
 
-              {!allDone && (
-                <div className={s.row}>
+              <div className={`${s.row} ${s.setActions}`}>
+                {!allDone && (
+                  <>
                     <button
                       type="button"
+                      className={s.btnStart}
                       onClick={nextSet}
-                      disabled={isTimed ? elapsed < 1000 : reps === 0}
+                      disabled={
+                        needsRegression ||
+                        (isTimed ? elapsed < 1000 : reps === 0)
+                      }
                     >
-                      Save set
+                      Finish sets
                     </button>
 
                     <button
                       type="button"
+                      className={s.btnGhost}
                       onClick={skipSet}
+                      disabled={needsRegression}
                     >
                       Skip set
                     </button>
-                </div>
-              )}
+                  </>
+                )}
 
-              <button
+                <button
                   type="button"
                   className={s.btnGhost}
                   onClick={() => {
@@ -899,7 +856,8 @@ export default function ExerciseWorkout({
                   }}
                 >
                   Reset reps
-              </button>
+                </button>
+              </div>
             </section>
 
             {saveError && (
