@@ -7,6 +7,7 @@ import styles from "../programs.module.css";
 import Navbar from "../../../components/Navbar";
 import cardStyles from "../exerciseCards.module.css";
 import { useAuth } from "../../../lib/auth";
+import type { DayWithPrescription, PlannedSet } from "../prescription";
 import {
   readLast,
   readProgress,
@@ -34,6 +35,8 @@ export default function ProgramView({ program, days: templateDays }: Props) {
     baseline,
     loading: baselineLoading,
     error: baselineError,
+    programInstanceId,
+    refresh,
   } = useProgramPrescription(
     program,
     templateDays,
@@ -141,8 +144,14 @@ export default function ProgramView({ program, days: templateDays }: Props) {
       </>
     );
   }
-
-  if (baselineError) {
+ /** if the user is logged in and there's a baseline error,
+  * the user must be logged in to see their assessment and 
+  * targets. Display an error message.
+  * if the user is logged in and there's no baseline, prompt the 
+  * user to complete their initial assessment before beginning 
+  * training. 
+  */
+  if (user && baselineError) {
     return (
       <>
         <Navbar />
@@ -150,28 +159,29 @@ export default function ProgramView({ program, days: templateDays }: Props) {
           <p className={styles.banner} role="alert">
             {baselineError}
           </p>
+          <button type="button" className={styles.btnPrimary} onClick={refresh}>
+            Retry
+          </button>
         </main>
       </>
     );
   }
 
-  if (user && !baseline) {
+  if (user && programInstanceId === null) {
     return (
       <>
         <Navbar />
         <main className={styles.page}>
-          <p className={styles.kicker}>Initial assessment required</p>
+          <p className={styles.kicker}>No active training plan</p>
 
-          <h1 className={styles.h1}>Establish your starting point.</h1>
+          <h1 className={styles.h1}>Set up your training plan</h1>
           <p className={styles.lead}>
-            Complete your {program.fullName} assessment before beginning
-            training.
+            Complete your {program.fullName} assessment to generate your plan.
           </p>
           <Link
             href={`/assessment/${program.slug}`}
             className={styles.btnPrimary}
-          >
-            Take initial assessment →
+          > {baseline ? "Retake assessment" : "Take initial assessment"} →
           </Link>
         </main>
       </>
@@ -354,6 +364,8 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                           checked={!!checked[e.key]}
                           onToggle={() => toggleExercise(e.key)}
                           slug={program.slug}
+                          enrolled={!!programInstanceId}
+                          optional
                         />
                       ))}
                       <li className={styles.pillRow}>
@@ -373,6 +385,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                           checked={!!checked[e.key]}
                           onToggle={() => toggleExercise(e.key)}
                           slug={program.slug}
+                          enrolled={!!programInstanceId}
                           optional
                         />
                       ))}
@@ -519,19 +532,30 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   );
 }
 
-type Ex = ScheduledDay["exercises"][number];
-
+type Ex = DayWithPrescription["exercises"][number];
+function formatTarget(set: PlannedSet): string {
+  const effort = set.target_duration_seconds !== null
+    ? `${set.target_duration_seconds} sec`
+    : set.target_reps !== null
+      ? `${set.target_reps} reps`
+      : "Target unavailable";
+  return set. target_weight_kg !== null
+    ? `${effort} at ${set.target_weight_kg} kg`
+    : effort;
+}
 function TimelineItem({
   e,
   checked,
   onToggle,
   slug,
+  enrolled,
   optional,
 }: {
   e: Ex;
   checked: boolean;
   onToggle: () => void;
   slug: string;
+  enrolled: boolean;
   optional?: boolean;
 }) {
   const router = useRouter();
@@ -575,10 +599,16 @@ function TimelineItem({
             {optional && <span className={styles.optTag}> optional</span>}
           </h3>
           <p>
-            {e.reps === 0
-              ? "Regression required"
-              : `${e.sets} sets x ${e.reps} ${e.exercise.id === "plank" ? "sec" : "reps"}`}{" "}
-            {" . "}
+            {enrolled
+              ? e.plannedSets?.length
+                ? e.plannedSets
+                    .map((set) => `Set ${set.set_number}: ${formatTarget(set)}`)
+                    .join(" · ")
+                : "Saved targets unavailable"
+              : `${e.sets} sets × ${e.reps} ${
+                  e.exercise.id === "plank" || e.exercise.id === "wall-sit" ? "sec" : "reps"
+                }`}
+            {" · "}
             {e.exercise.muscle}
           </p>
           <p className={styles.equip}>{e.exercise.equipment}</p>

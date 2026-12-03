@@ -109,20 +109,29 @@ const prescriptionId =
         const detail = await api<Detail>(
           `/workout-sessions/${sessionId}`
         );
-
+        
         if (!active) return;
-
-        setWorkout(detail);
 
         if (prescriptionId) {
           const prescribed = await api<PrescriptionDetail>(
-            `/workout-prescriptions/${prescriptionId}`
+            `/adaptations/planned-prescriptions/${prescriptionId}`,
           );
 
           if (!active) return;
 
+          if (
+            prescribed.workout_session_id !== null &&
+            prescribed.workout_session_id !== detail.id
+          ) {
+            throw new Error(
+              "This prescription belongs to a different workout session.",
+            );
+          }
+
           setPrescription(prescribed);
         }
+
+        setWorkout(detail);
       } catch (err) {
         if (active) {
           setError(

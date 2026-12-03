@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import Navbar from "../../../../../components/Navbar";
 import { api, useAuth } from "../../../../../lib/auth";
@@ -38,11 +38,6 @@ const DummyViewer = dynamic(
 );
 
 type Found = { id: number; name: string };
-
-type PlannedPrescriptionLookup = {
-  program_instance_id: number | null;
-  program_slug: string;
-};
 
 type Scan = {
   position: number;
@@ -88,75 +83,21 @@ export default function ExerciseWorkout({
   const program = getProgram(slug)!;
 
   // Retrieve the user's existing enrollment ID.
-  const [programInstanceId, setProgramInstanceId] =
-    useState<number | null>(null);
-  const [instanceLoading, setInstanceLoading] = useState(true);
-  const [instanceError, setInstanceError] = useState("");
-  const [instanceRefreshKey, setInstanceRefreshKey] = useState(0);
-
-  useEffect(() => {
-    if (authLoading) return;
-
-    if (!user) {
-      setProgramInstanceId(null);
-      setInstanceLoading(false);
-      setInstanceError("");
-      return;
-    }
-
-    let active = true;
-
-    async function loadProgramInstance() {
-      setInstanceLoading(true);
-      setInstanceError("");
-
-      try {
-        const data = await api<PlannedPrescriptionLookup[]>(
-          "/adaptations/planned-prescriptions",
-        );
-
-        const match = data.find(
-          (prescription) =>
-            prescription.program_slug === slug &&
-            prescription.program_instance_id !== null,
-        );
-
-        if (active) {
-          setProgramInstanceId(match?.program_instance_id ?? null);
-        }
-      } catch (error) {
-        if (active) {
-          setInstanceError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load your program enrollment.",
-          );
-          setProgramInstanceId(null);
-        }
-      } finally {
-        if (active) setInstanceLoading(false);
-      }
-    }
-
-    void loadProgramInstance();
-
-    return () => {
-      active = false;
-    };
-  }, [slug, authLoading, user, instanceRefreshKey]);
-
   const templateDays = useMemo(() => buildSchedule(program), [program]);
-
   const {
+    days,
     loading: baselineLoading,
     error: baselineError,
+    programInstanceId,
     refresh,
   } = useProgramPrescription(
-    programInstanceId,
-    authLoading || instanceLoading,
+    program,
+    templateDays,
+    user?.id ?? null,
+    authLoading,
   );
 
-  const day = templateDays.find((d) =>
+  const day = days.find((d) =>
     d.exercises.some((e) => e.key === exKey),
   );
 
@@ -180,13 +121,14 @@ export default function ExerciseWorkout({
   const [video, setVideo] = useState<string | null>(null);
   const [scans, setScans] = useState<Scan[]>([]);
 
-  const [catalogExerciseId, setCatalogExerciseId] =
-    useState<number | null>(null);
-
   type RecordedSet = {
+    exercise_id: number;
+    prescription_set_id: number;
     set_number: number;
     reps: number | null;
     duration_seconds: number | null;
+    weight_kg: number | null;
+    load_basis: string;
     status: "completed" | "skipped";
   };
 
@@ -240,34 +182,6 @@ export default function ExerciseWorkout({
     };
   }, [name, fallbackVideo]);
 
-  // Find the matching exercise in the backend.
-  useEffect(() => {
-    if (!item) return;
-
-    let live = true;
-    setCatalogExerciseId(null);
-
-    api<{ items: Found[] }>(
-      `/exercises?q=${encodeURIComponent(item.exercise.name)}&limit=50`,
-    )
-      .then((page) => {
-        const match = page.items.find(
-          (exercise) => norm(exercise.name) === norm(item.exercise.name),
-        );
-
-        if (live) {
-          setCatalogExerciseId(match?.id ?? null);
-        }
-      })
-      .catch(() => {
-        if (live) setCatalogExerciseId(null);
-      });
-
-    return () => {
-      live = false;
-    };
-  }, [item]);
-
   // WGER exercise details.
   const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -310,21 +224,26 @@ export default function ExerciseWorkout({
   }, [running]);
 
   // ---- rep counter ----
-  const targetSets = item?.sets ?? 3;
-  const targetReps = item?.reps ?? 10;
-
-  const isTimed =
-    item?.exercise.id === "plank" || item?.exercise.id === "wall-sit";
-
-  const needsRegression = targetReps <= 0;
-
   const [set, setSet] = useState(1);
   const [reps, setReps] = useState(0);
+  const [actualWeight, setActualWeight] = useState("");
+
+  const prescription = day?.prescription;
+  const targetSets = item?.plannedSets?.length ?? 0;
+  const currentTarget = item?.plannedSets?.[set - 1];
+  const targetReps = currentTarget?.target_duration_seconds ??
+  currentTarget?.target_reps ?? 0;
+  const isTimed = currentTarget?.target_duration_seconds != null;
+  const needsRegression = item?.reps === 0;
+  const requiresWeight = currentTarget?.target_weight_kg != null;
+
+
 
   // Reset state when moving to a new exercise.
   useEffect(() => {
     setSet(1);
     setReps(0);
+    setActualWeight("");
     setRunning(false);
     setElapsed(0);
     setCompletedSets([]);
@@ -339,90 +258,82 @@ export default function ExerciseWorkout({
     !needsRegression &&
     (isTimed ? elapsed >= targetReps * 1000 : reps >= targetReps);
 
-  const nextSet = () => {
-    if (allDone || needsRegression) return;
+    function recordSet(status: RecordedSet["status"]): RecordedSet | null {
+    if (!currentTarget || allDone || needsRegression) return null;
 
-    const actualSeconds = Math.floor(elapsed / 1000);
-    const hasPerformance = isTimed ? actualSeconds > 0 : reps > 0;
+    const skipped = status === "skipped";
+    const seconds = Math.floor(elapsed / 1000);
+    const weight = !skipped && requiresWeight ? Number(actualWeight) : null;
 
-    if (!hasPerformance) return;
+    if (!skipped && (isTimed ? seconds <= 0 : reps <= 0)) return null;
 
-    const result: RecordedSet = {
-      set_number: set,
-      reps: isTimed ? null : reps,
-      duration_seconds: isTimed ? actualSeconds : null,
-      status: "completed",
+    if (
+      weight !== null &&
+      (actualWeight.trim() === "" ||
+        !Number.isFinite(weight) ||
+        weight < 0 ||
+        weight > 2000)
+    ) {
+      setSaveError("Enter the actual weight used, between 0 and 2000 kg.");
+      return null;
+    }
+
+    return {
+      exercise_id: currentTarget.exercise_id,
+      prescription_set_id: currentTarget.id,
+      set_number: currentTarget.set_number,
+      reps: skipped || isTimed ? null : reps,
+      duration_seconds: skipped || !isTimed ? null : seconds,
+      weight_kg: weight,
+      load_basis: currentTarget.load_basis,
+      status,
     };
+  }
+
+  function advanceSet(status: RecordedSet["status"]) {
+    const result = recordSet(status);
+    if (!result) return;
 
     setCompletedSets((current) => [...current, result]);
     setSet((current) => current + 1);
     setReps(0);
     setElapsed(0);
     setRunning(false);
-  };
+    setSaveError("");
+  }
 
-  const skipSet = () => {
-    if (allDone || needsRegression) return;
-
-    setCompletedSets((current) => [
-      ...current,
-      {
-        set_number: set,
-        reps: null,
-        duration_seconds: null,
-        status: "skipped",
-      },
-    ]);
-
-    setSet((current) => current + 1);
-    setReps(0);
-    setElapsed(0);
-    setRunning(false);
-  };
+  const nextSet = () => advanceSet("completed");
+  const skipSet = () => advanceSet("skipped");
 
   // ---- finish ----
-  const finish = useCallback(async () => {
-    if (!item || !day || needsRegression || saving) return;
+  async function finish() {
+      if (!item || !day || !prescription || programInstanceId === null ||
+        needsRegression || saving) return;
 
-    if (catalogExerciseId === null) {
-      setSaveError("Could not find this exercise in the database.");
+    setSaveError("");
+    const setsToSave = [...completedSets];
+
+    if (setComplete && !allDone) {
+      const result = recordSet("completed");
+      if (!result) return;
+      setsToSave.push(result);
+    }
+
+    if (!setsToSave.some((entry) => entry.status === "completed")) {
+      setSaveError("Complete at least one set before finishing.");
       return;
     }
 
     setSaving(true);
-    setSaveError("");
-
-    const setsToSave = [...completedSets];
-
-    if (setComplete && !allDone) {
-      setsToSave.push({
-        set_number: set,
-        reps: isTimed ? null : reps,
-        duration_seconds: isTimed ? Math.floor(elapsed / 1000) : null,
-        status: "completed",
-      });
-    }
-
-    if (setsToSave.length === 0) {
-      setSaveError("Complete at least one set before finishing.");
-      setSaving(false);
-      return;
-    }
 
     try {
       await api("/workout-records", {
         method: "POST",
         body: JSON.stringify({
-          program_slug: slug,
-          program_week: day.week,
-          program_day: day.number,
-          entries: setsToSave.map((completedSet) => ({
-            exercise_id: catalogExerciseId,
-            set_number: completedSet.set_number,
-            reps: completedSet.reps,
-            duration_seconds: completedSet.duration_seconds,
-            status: completedSet.status,
-          })),
+          program_slug: prescription.program_slug,
+          program_week: prescription.program_week,
+          program_day: prescription.program_day,
+          entries: setsToSave,
         }),
       });
 
@@ -454,28 +365,9 @@ export default function ExerciseWorkout({
       );
       setSaving(false);
     }
-  }, [
-    item,
-    day,
-    needsRegression,
-    saving,
-    catalogExerciseId,
-    completedSets,
-    setComplete,
-    allDone,
-    set,
-    isTimed,
-    elapsed,
-    reps,
-    slug,
-    authLoading,
-    uid,
-    list,
-    index,
-    router,
-  ]);
+  }
 
-  if (authLoading || instanceLoading || baselineLoading) {
+  if (authLoading || baselineLoading) {
     return (
       <>
         <Navbar />
@@ -486,21 +378,18 @@ export default function ExerciseWorkout({
     );
   }
 
-  if (instanceError || baselineError) {
+  if (baselineError) {
     return (
       <>
         <Navbar />
         <main className={s.page}>
           <p className={s.banner} role="alert">
-            {instanceError || baselineError}
+            {baselineError}
           </p>
           <button
             type="button"
             className={s.btnStart}
-            onClick={() => {
-              refresh();
-              setInstanceRefreshKey((current) => current + 1);
-            }}
+            onClick={refresh}
           >
             Try Again
           </button>
@@ -523,6 +412,21 @@ export default function ExerciseWorkout({
     );
   }
 
+  if (programInstanceId === null || !prescription || targetSets === 0) {
+    return (
+      <>
+        <Navbar />
+        <main className={s.page}>
+          <p className={s.banner} role="alert">
+            No saved set targets are available for this exercise.
+          </p>
+          <Link href={`/programs/${slug}`} className={s.back}>
+           ← Back to program
+          </Link>
+        </main>
+      </>
+    )
+  }
   const prev = list[index - 1];
   const next = list[index + 1];
 
@@ -575,9 +479,9 @@ export default function ExerciseWorkout({
           <p className={s.meta}>
             {needsRegression
               ? "Exercise regression required"
-              : `${item.sets} sets × ${item.reps} ${
+              : `${targetSets} prescribed sets`} × ${item.reps} ${
                   isTimed ? "seconds" : "reps"
-                }`}
+                }`
             {" · "} {item.exercise.muscle}
             {" · "} {item.exercise.equipment}
           </p>
@@ -797,17 +701,19 @@ export default function ExerciseWorkout({
               </div>
 
               <p className={s.reps} role="status" aria-live="polite">
-                {isTimed
-                  ? Math.floor(elapsed / 1000)
-                  : allDone
-                    ? targetReps
-                    : reps}
-                <small>
-                  {" / "} {targetReps} {isTimed ? "sec" : "reps"}
-                </small>
+                {allDone ? (
+                  "All sets recorded"
+                ) : (
+                  <>
+                    {isTimed ? Math.floor(elapsed / 1000) : reps}
+                    <small>
+                      {" / "}{targetReps} {isTimed ? "sec" : "reps"}
+                    </small>
+                  </>
+                )}
               </p>
 
-              {!isTimed && (
+              {!allDone && !isTimed && (
                 <div>
                   <label htmlFor="actual-reps">
                     Actual repetitions completed
@@ -844,6 +750,24 @@ export default function ExerciseWorkout({
                   />
 
                   <small>Target: {targetReps} reps</small>
+                </div>
+              )}
+
+              {requiresWeight && !allDone && (
+                <div>
+                  <label htmlFor="actual-weight">Actual weight used (kg)</label>
+                  <input
+                    id="actual-weight"
+                    className={s.repInput}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={2000}
+                    step="any"
+                    value={actualWeight}
+                    onChange={(event) => setActualWeight(event.target.value)}
+                  />
+                  <small>Target: {currentTarget?.target_weight_kg} kg</small>
                 </div>
               )}
 
@@ -917,6 +841,7 @@ export default function ExerciseWorkout({
                   onClick={() => {
                     setSet(1);
                     setReps(0);
+                    setActualWeight("");
                     setRunning(false);
                     setElapsed(0);
                     setCompletedSets([]);
