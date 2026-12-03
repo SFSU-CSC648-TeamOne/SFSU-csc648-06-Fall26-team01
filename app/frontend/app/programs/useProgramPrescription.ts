@@ -22,6 +22,7 @@ export function useProgramPrescription(
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (authLoading) return;
@@ -73,7 +74,7 @@ export function useProgramPrescription(
     return () => {
       active = false;
     };
-  }, [program.slug, userId, authLoading]);
+  }, [program.slug, userId, authLoading, refreshKey]);
 
   const days = useMemo(
     () =>
@@ -84,5 +85,8 @@ export function useProgramPrescription(
     [program, templateDays, baseline, schedule],
   );
 
-  return { days, baseline, schedule, loading, error };
+  return {
+    days, baseline, schedule, loading, error,
+    refresh: () => setRefreshKey((key) => key + 1),
+  };
 }

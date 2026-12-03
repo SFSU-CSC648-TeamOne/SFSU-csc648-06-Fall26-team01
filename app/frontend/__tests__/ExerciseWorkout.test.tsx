@@ -44,10 +44,10 @@ jest.mock("../app/programs/useProgramPrescription", () => ({
   useProgramPrescription: jest.fn(),
 }));
 
+const mockProgram = { name: "Strength Builder", slug: "strength-builder" };
+
 jest.mock("../app/programs/programsData", () => ({
-  getProgram: jest.fn(() => ({
-    name: "Strength Builder",
-  })),
+  getProgram: jest.fn(() => mockProgram),
   buildSchedule: jest.fn(() => [
     {
       week: 1,
@@ -96,7 +96,7 @@ function setup(options?: { failSave?: boolean }) {
   });
 
   mockPrescription.mockReturnValue({
-    prescriptions: [],
+    days: require("../app/programs/programsData").buildSchedule(),
     loading: false,
     error: "",
     refresh: jest.fn(),
@@ -228,7 +228,7 @@ describe("Exercise Workout", () => {
     expect(reps).toHaveTextContent("1 / 2 reps");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "−1" }),
+      screen.getByRole("button", { name: "Remove one rep" }),
     );
 
     expect(reps).toHaveTextContent("0 / 2 reps");
@@ -347,7 +347,7 @@ describe("Exercise Workout", () => {
     });
 
     mockPrescription.mockReturnValue({
-      prescriptions: [],
+      days: [],
       loading: false,
       error: "Prescription loading failed",
       refresh: jest.fn(),

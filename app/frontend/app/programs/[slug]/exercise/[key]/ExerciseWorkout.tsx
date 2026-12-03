@@ -39,11 +39,6 @@ const DummyViewer = dynamic(
 
 type Found = { id: number; name: string };
 
-type PlannedPrescriptionLookup = {
-  program_instance_id: number | null;
-  program_slug: string;
-};
-
 type Scan = {
   position: number;
   label: string;
@@ -87,76 +82,15 @@ export default function ExerciseWorkout({
   const uid = user?.id ?? "guest";
   const program = getProgram(slug)!;
 
-  // Retrieve the user's existing enrollment ID.
-  const [programInstanceId, setProgramInstanceId] =
-    useState<number | null>(null);
-  const [instanceLoading, setInstanceLoading] = useState(true);
-  const [instanceError, setInstanceError] = useState("");
-  const [instanceRefreshKey, setInstanceRefreshKey] = useState(0);
-
-  useEffect(() => {
-    if (authLoading) return;
-
-    if (!user) {
-      setProgramInstanceId(null);
-      setInstanceLoading(false);
-      setInstanceError("");
-      return;
-    }
-
-    let active = true;
-
-    async function loadProgramInstance() {
-      setInstanceLoading(true);
-      setInstanceError("");
-
-      try {
-        const data = await api<PlannedPrescriptionLookup[]>(
-          "/adaptations/planned-prescriptions",
-        );
-
-        const match = data.find(
-          (prescription) =>
-            prescription.program_slug === slug &&
-            prescription.program_instance_id !== null,
-        );
-
-        if (active) {
-          setProgramInstanceId(match?.program_instance_id ?? null);
-        }
-      } catch (error) {
-        if (active) {
-          setInstanceError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load your program enrollment.",
-          );
-          setProgramInstanceId(null);
-        }
-      } finally {
-        if (active) setInstanceLoading(false);
-      }
-    }
-
-    void loadProgramInstance();
-
-    return () => {
-      active = false;
-    };
-  }, [slug, authLoading, user, instanceRefreshKey]);
-
   const templateDays = useMemo(() => buildSchedule(program), [program]);
-
   const {
+    days,
     loading: baselineLoading,
     error: baselineError,
     refresh,
-  } = useProgramPrescription(
-    programInstanceId,
-    authLoading || instanceLoading,
-  );
+  } = useProgramPrescription(program, templateDays, user?.id ?? null, authLoading);
 
-  const day = templateDays.find((d) =>
+  const day = days.find((d) =>
     d.exercises.some((e) => e.key === exKey),
   );
 
@@ -475,7 +409,7 @@ export default function ExerciseWorkout({
     router,
   ]);
 
-  if (authLoading || instanceLoading || baselineLoading) {
+  if (authLoading || baselineLoading) {
     return (
       <>
         <Navbar />
@@ -486,20 +420,19 @@ export default function ExerciseWorkout({
     );
   }
 
-  if (instanceError || baselineError) {
+  if (baselineError) {
     return (
       <>
         <Navbar />
         <main className={s.page}>
           <p className={s.banner} role="alert">
-            {instanceError || baselineError}
+            {baselineError}
           </p>
           <button
             type="button"
             className={s.btnStart}
             onClick={() => {
               refresh();
-              setInstanceRefreshKey((current) => current + 1);
             }}
           >
             Try Again
