@@ -1,4 +1,3 @@
-
 .page {
   --line: rgba(244, 241, 234, 0.14);
   --mute: #8e98a8;
@@ -244,14 +243,16 @@
   padding: 14px 16px;
 }
 
-.btnStart:hover,
-.btnPause:hover,
+.btnStart:hover:not(:disabled),
+.btnPause:hover:not(:disabled),
 .btnGhost:hover:not(:disabled) {
   filter: brightness(1.12);
 }
 
+.btnStart:disabled,
+.btnPause:disabled,
 .btnGhost:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
@@ -342,33 +343,29 @@
   margin-top: 8px;
 }
 
-/* Large rep counter button */
+/* Aligned +1 / -1 rep controls */
 
-.tap {
-  display: block;
+.repAdjustments {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 10px;
   width: 100%;
-  height: 150px;
-  margin-bottom: 12px;
-  border: 0;
-  border-radius: 18px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 38px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  box-shadow: 0 8px 24px rgba(79, 124, 255, 0.35);
-  transition: transform 0.08s;
 }
 
-.tap:active:not(:disabled) {
-  transform: scale(0.97);
+.repAdjustments button {
+  min-width: 0;
+  min-height: 52px;
+  width: 100%;
+  padding: 12px 10px;
+  font-size: 15px;
 }
 
-.tap:disabled {
-  background: #2c3a28;
-  color: var(--green);
-  box-shadow: none;
-  cursor: default;
+.setActions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.setActions > button:last-child:nth-child(3) {
+  grid-column: 1 / -1;
 }
 
 /* Finish workout */
@@ -395,6 +392,75 @@
 .finish:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Regression navigation */
+
+.regressionNavigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0 0 24px;
+  padding: 18px 20px;
+  border: 1px solid rgba(255, 190, 90, 0.35);
+  border-radius: 14px;
+  background: rgba(255, 190, 90, 0.08);
+}
+
+.regressionCopy {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.regressionCopy strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #f4f1ea;
+  font-size: 15px;
+}
+
+.regressionCopy p {
+  margin: 0;
+  color: #c2bdaf;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.regressionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.regressionBack,
+.regressionSecondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.regressionBack {
+  background: var(--blue);
+  color: #fff;
+}
+
+.regressionSecondary {
+  border: 1px solid rgba(244, 241, 234, 0.25);
+  color: #c2ccff;
+}
+
+.regressionBack:hover,
+.regressionSecondary:hover {
+  filter: brightness(1.12);
 }
 
 /* Previous and next exercise navigation */
@@ -445,6 +511,33 @@
   .row > button {
     font-size: 13px;
     padding: 12px 8px;
+  }
+
+  .repAdjustments {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .repAdjustments button {
+    font-size: 13px;
+    padding: 12px 8px;
+  }
+
+  .regressionNavigation {
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .regressionActions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .regressionBack,
+  .regressionSecondary {
+    width: 100%;
+    box-sizing: border-box;
   }
 
   .finish {

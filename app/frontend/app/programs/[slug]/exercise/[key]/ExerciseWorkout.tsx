@@ -583,6 +583,45 @@ export default function ExerciseWorkout({
           </p>
         </header>
 
+        {needsRegression && (
+          <section
+            className={s.regressionNavigation}
+            aria-label="Regression navigation"
+          >
+            <div className={s.regressionCopy}>
+              <strong>This exercise needs to be adjusted.</strong>
+              <p>
+                You can leave this exercise and return to your program or move
+                to another exercise. Your workout will not be marked complete.
+              </p>
+            </div>
+
+            <div className={s.regressionActions}>
+              <Link href={`/programs/${slug}`} className={s.regressionBack}>
+                ← Back to program
+              </Link>
+
+              {prev && (
+                <Link
+                  href={`/programs/${slug}/exercise/${prev.key}`}
+                  className={s.regressionSecondary}
+                >
+                  ← Previous exercise
+                </Link>
+              )}
+
+              {next && (
+                <Link
+                  href={`/programs/${slug}/exercise/${next.key}`}
+                  className={s.regressionSecondary}
+                >
+                  Next exercise →
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
+
         <div className={s.layout}>
           {/* LEFT: video, details, and posture scans */}
           <div className={s.media}>
@@ -808,40 +847,45 @@ export default function ExerciseWorkout({
                 </div>
               )}
 
-              <button
-                type="button"
-                aria-label="Count one rep"
-                className={s.btnStart}
-                onClick={() => {
-                  if (needsRegression || allDone) return;
+              <div className={s.repAdjustments}>
+                <button
+                  type="button"
+                  className={s.btnGhost}
+                  onClick={() => setReps((current) => Math.max(0, current - 1))}
+                  disabled={allDone || isTimed || reps === 0}
+                  aria-label="Remove one rep"
+                >
+                  −1 Rep
+                </button>
 
-                  if (isTimed) {
-                    setRunning((r) => !r);
-                    return;
+                <button
+                  type="button"
+                  aria-label="Count one rep"
+                  className={s.btnStart}
+                  onClick={() => {
+                    if (needsRegression || allDone || isTimed) return;
+                    if (reps < targetReps) {
+                      setReps((current) => Math.min(current + 1, targetReps));
+                    }
+                  }}
+                  disabled={
+                    needsRegression ||
+                    allDone ||
+                    isTimed ||
+                    reps >= targetReps
                   }
-
-                  if (reps < targetReps) {
-                    setReps((current) => Math.min(current + 1, targetReps));
-                  }
-                }}
-                disabled={
-                  needsRegression ||
-                  allDone ||
-                  (isTimed ? elapsed >= targetReps * 1000 : reps >= targetReps)
-                }
-              >
-                {needsRegression
-                  ? "REGRESSION NEEDED"
-                  : allDone
-                    ? "DONE"
-                    : setComplete
-                      ? "SET COMPLETE"
-                      : isTimed
-                        ? "USE TIMER"
+                >
+                  {needsRegression
+                    ? "REGRESSION NEEDED"
+                    : allDone
+                      ? "DONE"
+                      : setComplete
+                        ? "SET COMPLETE"
                         : "+1 REP"}
-              </button>
+                </button>
+              </div>
 
-              <div className={s.row}>
+              <div className={`${s.row} ${s.setActions}`}>
                 {!allDone && (
                   <>
                     <button
@@ -866,17 +910,6 @@ export default function ExerciseWorkout({
                     </button>
                   </>
                 )}
-
-                <button
-                  type="button"
-                  className={s.btnGhost}
-                  onClick={() => setReps((r) => Math.max(0, r - 1))}
-                  disabled={
-                    allDone || isTimed || reps === 0 || needsRegression
-                  }
-                >
-                  −1
-                </button>
 
                 <button
                   type="button"
