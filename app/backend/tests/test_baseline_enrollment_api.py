@@ -1,3 +1,11 @@
+"""Baseline -> planned prescriptions -> linked workout logging.
+
+Run from app/backend:
+    python -m pytest tests/test_baseline_enrollment_api.py -v
+
+Uses the in-memory SQLite fixtures from conftest.py.
+"""
+
 import pytest
 from sqlalchemy import select
 
@@ -17,11 +25,13 @@ LDW_RESULTS = [
     {"exercise_id": "romanian-deadlift", "value": 8, "load_kg": 50},
 ]
 
+
 @pytest.fixture
 def exercises(db_session):
     for slug, exercise_id in CATALOG_EXERCISE_IDS.items():
         db_session.add(Exercise(id=exercise_id, name=f"Test {slug}"))
     db_session.commit()
+
 
 def post_baseline(client, user, program, results):
     return client.post(
@@ -30,6 +40,7 @@ def post_baseline(client, user, program, results):
         headers=user["headers"],
     )
 
+
 def get_schedule(client, user, program):
     response = client.get(
         f"/api/adaptations/planned-schedule?program={program}",
@@ -37,6 +48,7 @@ def get_schedule(client, user, program):
     )
     assert response.status_code == 200, response.text
     return response.json()
+
 
 def test_baseline_creates_the_planned_schedule(client, make_user, exercises):
     user = make_user()
@@ -60,6 +72,7 @@ def test_baseline_creates_the_planned_schedule(client, make_user, exercises):
     assert {s["load_basis"] for s in push_up} == {"bodyweight"}
     assert {s["target_weight_kg"] for s in push_up} == {None}
 
+
 def test_plank_is_prescribed_in_seconds(client, make_user, exercises):
     user = make_user()
     post_baseline(client, user, "bw", BW_RESULTS)
@@ -72,6 +85,7 @@ def test_plank_is_prescribed_in_seconds(client, make_user, exercises):
     assert len(plank) == 2
     assert {s["target_duration_seconds"] for s in plank} == {20}
     assert {s["target_reps"] for s in plank} == {None}
+
 
 def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
     user = make_user()
@@ -95,6 +109,7 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
     assert {s["load_basis"] for s in fly} == {"none"}
     assert {s["target_weight_kg"] for s in fly} == {None}
 
+
 def test_retaking_the_baseline_replaces_the_active_plan(
     client, make_user, db_session, exercises
 ):
@@ -117,6 +132,7 @@ def test_retaking_the_baseline_replaces_the_active_plan(
     # Only the new plan is visible.
     assert len(get_schedule(client, user, "bw")) == 20
 
+
 def test_baseline_is_saved_even_if_the_schedule_cannot_be_built(
     client, make_user
 ):
@@ -128,6 +144,7 @@ def test_baseline_is_saved_even_if_the_schedule_cannot_be_built(
     assert response.status_code == 201
     assert get_schedule(client, user, "bw") == []
 
+
 def test_schedule_is_private_to_each_user(client, make_user, exercises):
     owner = make_user(email="owner@example.com")
     other = make_user(email="other@example.com")
@@ -135,6 +152,7 @@ def test_schedule_is_private_to_each_user(client, make_user, exercises):
     post_baseline(client, owner, "bw", BW_RESULTS)
 
     assert get_schedule(client, other, "bw") == []
+
 
 def test_logged_sets_link_to_their_prescription(client, make_user, exercises):
     user = make_user()
@@ -167,3 +185,25 @@ def test_logged_sets_link_to_their_prescription(client, make_user, exercises):
     entry = response.json()["entries"][0]
     assert entry["prescription_set_id"] == first["id"]
     assert entry["load_basis"] == first["load_basis"]
+
+
+def test_planned_prescriptions_include_the_program_instance(
+    client, make_user, exercises
+):
+    user = make_user()
+    post_baseline(client, user, "bw", BW_RESULTS)
+
+    response = client.get(
+        "/api/adaptations/planned-prescriptions?program=bw",
+        headers=user["headers"],
+    )
+
+    assert response.status_code == 200, response.text
+    items = response.json()
+    assert len(items) == 20
+
+    # Every prescription of the plan belongs to the same enrollment,
+    # which the program-wide adaptation endpoints need.
+    instance_ids = {item["program_instance_id"] for item in items}
+    assert len(instance_ids) == 1
+    assert None not in instance_ids

@@ -9,9 +9,7 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.errors import ValidationFailed
-from app.models import User
 from app.models.program_baseline import ProgramBaseline
-from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.services.baseline_enrollment import enroll_from_baseline
 
 logger = logging.getLogger(__name__)
@@ -81,9 +79,6 @@ class ResultIn(BaseModel):
 class BaselineIn(BaseModel):
     program_slug: Literal["bw", "ldw"]
     results: list[ResultIn]
-    restart: bool = False # this or Field(default=False). The difference is that 
-                        # Field allows for additional validation and metadata, 
-                        # while a simple default value does not.
 
 
 class BaselineOut(BaseModel):
@@ -145,39 +140,27 @@ def create_baseline(
         elif result.load_kg is not None:
             raise ValidationFailed(f"{test['name']} does not require a load.")
 
-    user_id = user.id
+    record = ProgramBaseline(
+        user_id=user.id,
+        program_slug=body.program_slug,
+        attempt_id=str(uuid4()),
+        results=[result.model_dump() for result in body.results],
+    )
+
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+
+    # Keep the assessment even if creating its planned prescriptions fails.
 
     try:
-        # Serialize assessment submissions for this user through enrollment commit.
-        db.execute(select(User.id).where(User.id == user_id).with_for_update())
-
-        active_instance_id = db.scalar(
-            select(ProgramInstance.id)
-            .where(
-                ProgramInstance.user_id == user_id,
-                ProgramInstance.program_slug == body.program_slug,
-                ProgramInstance.status == ProgramInstanceStatus.active.value,
-            )
-            .limit(1)
-        )
-
-        record = ProgramBaseline(
-            user_id=user_id,
-            program_slug=body.program_slug,
-            attempt_id=str(uuid4()),
-            results=[result.model_dump() for result in body.results],
-        )
-        db.add(record)
-
-        if active_instance_id is None or body.restart:
-            db.flush()
-            # The enrollment service commits the baseline and schedule together.
-            enroll_from_baseline(db, user_id=user_id, baseline=record)
-        else:
-            db.commit()
+        enroll_from_baseline(db, user_id=user.id, baseline=record)
     except Exception:
+        logger.exception(
+            "Could not create program enrollment for baseline %s",
+            record.id,
+        )
         db.rollback()
-        raise
+        db.refresh(record)
 
-    db.refresh(record)
     return record
