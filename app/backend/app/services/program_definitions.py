@@ -16,6 +16,7 @@ No database writes occur in this module.
 """
 
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class ProgramDay:
 class WeekScheme:
     sets: int
     reps: int
+    phase_type: Literal["training", "deload", "assessment"] | None = None
 
 
 @dataclass(frozen=True)
