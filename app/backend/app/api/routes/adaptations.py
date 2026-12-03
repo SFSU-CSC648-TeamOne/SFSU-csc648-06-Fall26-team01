@@ -257,17 +257,36 @@ def get_planned_schedule(
     prescription, which the adaptive engine reads.
     """
 
+    # The active enrollment, or the latest finished one so a
+    # completed program can still be reviewed.
+    instance_id = db.scalar(
+        select(ProgramInstance.id)
+        .where(
+            ProgramInstance.user_id == user.id,
+            ProgramInstance.program_slug == program,
+            ProgramInstance.status.in_(
+                [
+                    ProgramInstanceStatus.active.value,
+                    ProgramInstanceStatus.completed.value,
+                ]
+            ),
+        )
+        .order_by(
+            (ProgramInstance.status == ProgramInstanceStatus.active.value).desc(),
+            ProgramInstance.id.desc(),
+        )
+        .limit(1)
+    )
+
+    if instance_id is None:
+        return []
+
     statement = (
         select(WorkoutPrescription)
-        .join(
-            ProgramInstance,
-            WorkoutPrescription.program_instance_id == ProgramInstance.id,
-        )
         .options(selectinload(WorkoutPrescription.sets))
         .where(
             WorkoutPrescription.user_id == user.id,
-            WorkoutPrescription.program_slug == program,
-            ProgramInstance.status == ProgramInstanceStatus.active.value,
+            WorkoutPrescription.program_instance_id == instance_id,
         )
         .order_by(
             WorkoutPrescription.program_week,
