@@ -151,18 +151,16 @@ def create_baseline(
     db.commit()
     db.refresh(record)
 
-    # gives the adaptive engine planned prescriptions to work on
-    # baseline is already saved so failure to enroll does not lose it,
-    # it is logged and the user cna retake assessment if needed.
+    # Keep the assessment even if creating its planned prescriptions fails.
 
-    try: 
+    try:
         enroll_from_baseline(db, user_id=user.id, baseline=record)
     except Exception:
         logger.exception(
-            "Could not create program enrollmetn for baseline %s",
+            "Could not create program enrollment for baseline %s",
             record.id,
         )
         db.rollback()
         db.refresh(record)
-        
+
     return record

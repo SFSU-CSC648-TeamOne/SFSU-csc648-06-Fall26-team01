@@ -66,6 +66,7 @@ class ScheduledSetOut(BaseModel):
 
 class ScheduledPrescriptionOut(BaseModel):
     id: int
+    program_instance_id: int
     program_slug: str
     program_week: int
     program_day: int
@@ -256,28 +257,24 @@ def get_planned_schedule(
     approved adjustments) and to link each logged set to its
     prescription, which the adaptive engine reads.
     """
-
-    # The active enrollment, or the latest finished one so a
-    # completed program can still be reviewed.
+    # Prefer an active enrollment, but retain the latest completed plan for review.
     instance_id = db.scalar(
         select(ProgramInstance.id)
         .where(
             ProgramInstance.user_id == user.id,
             ProgramInstance.program_slug == program,
-            ProgramInstance.status.in_(
-                [
-                    ProgramInstanceStatus.active.value,
-                    ProgramInstanceStatus.completed.value,
-                ]
-            ),
+            ProgramInstance.status.in_([
+                ProgramInstanceStatus.active.value,
+                ProgramInstanceStatus.completed.value,
+            ]),
         )
         .order_by(
             (ProgramInstance.status == ProgramInstanceStatus.active.value).desc(),
+            ProgramInstance.started_at.desc(),
             ProgramInstance.id.desc(),
         )
         .limit(1)
     )
-
     if instance_id is None:
         return []
 
@@ -287,17 +284,19 @@ def get_planned_schedule(
         .where(
             WorkoutPrescription.user_id == user.id,
             WorkoutPrescription.program_instance_id == instance_id,
+            WorkoutPrescription.program_slug == program,
         )
         .order_by(
             WorkoutPrescription.program_week,
             WorkoutPrescription.program_day,
+            WorkoutPrescription.id,
         )
-        .limit(100)
     )
 
     return [
         ScheduledPrescriptionOut(
             id=prescription.id,
+            program_instance_id=prescription.program_instance_id,
             program_slug=prescription.program_slug,
             program_week=prescription.program_week,
             program_day=prescription.program_day,
