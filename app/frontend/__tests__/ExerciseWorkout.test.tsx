@@ -42,6 +42,7 @@ jest.mock("../app/programs/programsData", () => ({
   buildSchedule: jest.fn(() => [
     {
       week: 1,
+      day: 1,
       number: 1,
       exercises: [
         {
@@ -76,7 +77,32 @@ const mockPrescription = useProgramPrescription as jest.Mock;
 
 const mockPush = jest.fn();
 
-function setup() {
+// Stored plan for week 1, day 1: two sets of the mocked "push-up" (database id 101).
+function plannedDay(overrides: Record<string, any> = {}) {
+  const set = (id: number, number: number) => ({
+    id,
+    exercise_id: 101,
+    set_number: number,
+    target_reps: 2,
+    target_duration_seconds: null,
+    target_weight_kg: null,
+    load_basis: "bodyweight",
+    is_optional: false,
+    ...overrides,
+  });
+
+  return [
+    {
+      id: 7,
+      program_slug: "strength-builder",
+      program_week: 1,
+      program_day: 1,
+      sets: [set(11, 1), set(12, 2)],
+    },
+  ];
+}
+
+function setup(schedule: any[] = []) {
   mockAuth.mockReturnValue({
     user: null,
     loading: false,
@@ -90,6 +116,7 @@ function setup() {
     days: [
       {
         week: 1,
+        day: 1,
         number: 1,
         exercises: [
           {
@@ -108,6 +135,7 @@ function setup() {
       },
     ],
     baseline: null,
+    schedule,
     loading: false,
     error: null,
   });
@@ -131,6 +159,14 @@ function setup() {
       return Promise.resolve({});
     }
 
+    if (path === "/exercises/101/model") {
+      return Promise.resolve({});
+    }
+
+    if (path === "/exercises/101/scans") {
+      return Promise.resolve([]);
+    }
+
     return Promise.resolve({});
   });
 
@@ -139,12 +175,11 @@ function setup() {
   );
 }
 
-// Lets the exercise lookup (api -> setCatalogExerciseId) finish before the test clicks anything.
+// The exercise id now comes from CATALOG_IDS ("push-up" -> 101), so no name search is needed.
+// Wait until the page has loaded the exercise details, then let pending updates finish.
 async function waitForCatalogLookup() {
   await waitFor(() => {
-    expect(mockApi).toHaveBeenCalledWith(
-      expect.stringContaining("/exercises?q=")
-    );
+    expect(mockApi).toHaveBeenCalledWith("/exercises/101");
   });
   await act(async () => {});
 }
@@ -181,23 +216,40 @@ describe("Exercise Workout", () => {
     expect(screen.getByText(/Chest/)).toBeInTheDocument();
   });
 
+  test("uses the hand-matched catalog id instead of searching by name", async () => {
+    setup();
+    await waitForCatalogLookup();
+
+    expect(mockApi).not.toHaveBeenCalledWith(
+      expect.stringContaining("/exercises?q=")
+    );
+  });
+
   test("starts, pauses, resumes, and resets the timer", async () => {
     jest.useFakeTimers();
     setup();
 
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Pause" })
+    ).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(1200);
     });
+
     expect(screen.getByRole("timer")).toHaveTextContent("00:01");
 
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Resume" })
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
     expect(screen.getByRole("timer")).toHaveTextContent("00:00");
   });
 
@@ -221,7 +273,9 @@ describe("Exercise Workout", () => {
     fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
     fireEvent.click(screen.getByRole("button", { name: "+1 REP" }));
 
-    expect(screen.getByRole("button", { name: "SET COMPLETE" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "SET COMPLETE" })
+    ).toBeDisabled();
   });
 
   test("advances to the next set after saving a set", () => {
@@ -252,7 +306,10 @@ describe("Exercise Workout", () => {
     await waitFor(() => {
       expect(mockApi).toHaveBeenCalledWith(
         "/workout-records",
-        expect.objectContaining({ method: "POST", body: expect.any(String) })
+        expect.objectContaining({
+          method: "POST",
+          body: expect.any(String),
+        })
       );
     });
 
@@ -263,11 +320,15 @@ describe("Exercise Workout", () => {
     expect(body.program_slug).toBe("strength-builder");
     expect(body.entries).toHaveLength(2);
     expect(body.entries[0]).toMatchObject({
-      exercise_id: 55,
+      exercise_id: 101,
       set_number: 1,
       reps: 2,
       status: "completed",
     });
+
+    // Without a stored plan nothing links the sets to a prescription.
+    expect(body.entries[0].prescription_set_id).toBeUndefined();
+    expect(body.entries[0].load_basis).toBeUndefined();
 
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith("/programs/strength-builder");
@@ -310,5 +371,89 @@ describe("Exercise Workout", () => {
       "Workout save failed"
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test("links each saved set to its prescription and sends the load basis", async () => {
+    setup(plannedDay());
+    await waitForCatalogLookup();
+
+    completeSetAndSave();
+    completeLastSet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark done/i }));
+
+    await waitFor(() => {
+      expect(mockApi).toHaveBeenCalledWith(
+        "/workout-records",
+        expect.anything()
+      );
+    });
+
+    const call = mockApi.mock.calls.find(
+      (c: any[]) => c[0] === "/workout-records"
+    );
+    const body = JSON.parse(call[1].body);
+
+    // The plan numbers workout days inside the week (1-5).
+    expect(body.program_week).toBe(1);
+    expect(body.program_day).toBe(1);
+
+    expect(body.entries[0]).toMatchObject({
+      set_number: 1,
+      prescription_set_id: 11,
+      load_basis: "bodyweight",
+    });
+    expect(body.entries[1]).toMatchObject({
+      set_number: 2,
+      prescription_set_id: 12,
+      load_basis: "bodyweight",
+    });
+  });
+
+  test("uses the stored target of the current set", () => {
+    const plan = plannedDay();
+    plan[0].sets[0].target_reps = 3;
+
+    setup(plan);
+
+    expect(screen.getByRole("status")).toHaveTextContent("0 / 3 reps");
+  });
+
+  test("asks for the weight on externally loaded sets and saves it", async () => {
+    setup(plannedDay({ load_basis: "external", target_weight_kg: 40 }));
+    await waitForCatalogLookup();
+
+    const weight = screen.getByLabelText("Weight used (kg)");
+    expect(weight).toHaveValue(40);
+
+    fireEvent.change(weight, { target: { value: "42.5" } });
+
+    completeSetAndSave();
+    completeLastSet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark done/i }));
+
+    await waitFor(() => {
+      expect(mockApi).toHaveBeenCalledWith(
+        "/workout-records",
+        expect.anything()
+      );
+    });
+
+    const call = mockApi.mock.calls.find(
+      (c: any[]) => c[0] === "/workout-records"
+    );
+    const body = JSON.parse(call[1].body);
+
+    expect(body.entries[0]).toMatchObject({
+      weight_kg: 42.5,
+      load_basis: "external",
+    });
+  });
+
+  test("does not ask for a weight on bodyweight sets", () => {
+    setup(plannedDay());
+
+    expect(screen.queryByLabelText("Weight used (kg)")).not.toBeInTheDocument();
   });
 });

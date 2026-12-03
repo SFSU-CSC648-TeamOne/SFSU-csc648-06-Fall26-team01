@@ -21,6 +21,7 @@ from app.core.errors import (
 )
 from app.models.enums import PrescriptionStatus
 from app.models.prescription import WorkoutPrescription
+from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.services.approve_adaptation import (
     ApprovedAdjustment,
     apply_approved_adaptations,
@@ -42,11 +43,33 @@ router = APIRouter(
 
 class PlannedPrescriptionOut(BaseModel):
     id: int
+    # Needed to apply an approved change to the rest of the program.
+    # Empty for older prescriptions that were not created from an enrollment.
+    program_instance_id: int | None = None
     program_slug: str
     program_week: int
     program_day: int
     set_count: int
     engine_version: str
+
+
+class ScheduledSetOut(BaseModel):
+    id: int
+    exercise_id: int
+    set_number: int
+    target_reps: int | None
+    target_duration_seconds: int | None
+    target_weight_kg: float | None
+    load_basis: str
+    is_optional: bool
+
+
+class ScheduledPrescriptionOut(BaseModel):
+    id: int
+    program_slug: str
+    program_week: int
+    program_day: int
+    sets: list[ScheduledSetOut]
 
 
 class AdaptationDecisionOut(BaseModel):
@@ -207,6 +230,7 @@ def get_planned_prescriptions(
     return [
         PlannedPrescriptionOut(
             id=prescription.id,
+            program_instance_id=prescription.program_instance_id,
             program_slug=prescription.program_slug,
             program_week=prescription.program_week,
             program_day=prescription.program_day,
@@ -214,6 +238,72 @@ def get_planned_prescriptions(
             engine_version=prescription.engine_version,
         )
         for prescription in prescriptions
+    ]
+
+
+@router.get(
+    "/planned-schedule",
+    response_model=list[ScheduledPrescriptionOut],
+)
+def get_planned_schedule(
+    user: CurrentUser,
+    db: DbSession,
+    program: Annotated[str, Query(min_length=1, max_length=20)],
+):
+    """The active plan for one program, with every prescribed set.
+
+    The workout page uses it to show the current targets (including
+    approved adjustments) and to link each logged set to its
+    prescription, which the adaptive engine reads.
+    """
+
+    statement = (
+        select(WorkoutPrescription)
+        .join(
+            ProgramInstance,
+            WorkoutPrescription.program_instance_id == ProgramInstance.id,
+        )
+        .options(selectinload(WorkoutPrescription.sets))
+        .where(
+            WorkoutPrescription.user_id == user.id,
+            WorkoutPrescription.program_slug == program,
+            ProgramInstance.status == ProgramInstanceStatus.active.value,
+        )
+        .order_by(
+            WorkoutPrescription.program_week,
+            WorkoutPrescription.program_day,
+        )
+        .limit(100)
+    )
+
+    return [
+        ScheduledPrescriptionOut(
+            id=prescription.id,
+            program_slug=prescription.program_slug,
+            program_week=prescription.program_week,
+            program_day=prescription.program_day,
+            sets=[
+                ScheduledSetOut(
+                    id=item.id,
+                    exercise_id=item.exercise_id,
+                    set_number=item.set_number,
+                    target_reps=item.target_reps,
+                    target_duration_seconds=item.target_duration_seconds,
+                    target_weight_kg=(
+                        float(item.target_weight_kg)
+                        if item.target_weight_kg is not None
+                        else None
+                    ),
+                    load_basis=item.load_basis,
+                    is_optional=item.is_optional,
+                )
+                for item in sorted(
+                    prescription.sets,
+                    key=lambda row: (row.exercise_id, row.set_number),
+                )
+            ],
+        )
+        for prescription in db.scalars(statement).all()
     ]
 
 

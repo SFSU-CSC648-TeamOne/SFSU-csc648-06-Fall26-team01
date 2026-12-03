@@ -3,6 +3,9 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../lib/auth";
+import ProgramPropagation, {
+  type ApprovedChange,
+} from "./ProgramPropagation";
 
 type AdaptationAction =
   | "insufficient_data"
@@ -81,6 +84,8 @@ type ApprovalResponse = {
 
 type Props = {
   prescriptionId: number;
+  // Needed to offer the change for the rest of the program.
+  programInstanceId?: number | null;
   exerciseNames?: Record<number, string>;
   onApplied?: () => void;
 };
@@ -381,6 +386,7 @@ function RecommendationCard({
 
 export default function AdaptationRecommendations({
   prescriptionId,
+  programInstanceId = null,
   exerciseNames = {},
   onApplied,
 }: Props) {
@@ -396,6 +402,10 @@ export default function AdaptationRecommendations({
   const [applying, setApplying] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Changes just approved for this workout, offered for later workouts.
+  const [approvedChanges, setApprovedChanges] =
+    useState<ApprovedChange[]>([]);
 
   const [refreshVersion, setRefreshVersion] = useState(0);
 
@@ -518,6 +528,15 @@ export default function AdaptationRecommendations({
       );
 
       setSelectedIds(new Set());
+
+      setApprovedChanges(
+        approvals.map((approval) => ({
+          prescription_set_id: approval.prescription_set_id,
+          adjustment_type: approval.adjustment_type,
+          previous_value: approval.expected_previous_value,
+          approved_value: approval.expected_proposed_value,
+        }))
+      );
 
       setSuccess(
         `${response.updated_set_count} adjustment` +
@@ -717,6 +736,17 @@ export default function AdaptationRecommendations({
           </p>
         </>
       )}
+
+      {programInstanceId !== null &&
+        approvedChanges.length > 0 && (
+          <ProgramPropagation
+            programInstanceId={programInstanceId}
+            sourcePrescriptionId={prescriptionId}
+            changes={approvedChanges}
+            exerciseNames={exerciseNames}
+            onApplied={onApplied}
+          />
+        )}
     </section>
   );
 }

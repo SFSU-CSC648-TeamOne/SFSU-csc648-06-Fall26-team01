@@ -4,7 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api } from "../../lib/auth";
 import type { Program, ScheduledDay } from "./programsData";
-import { personalizeSchedule, type ProgramBaseline } from "./prescription";
+import {
+  applyPlannedTargets,
+  personalizeSchedule,
+  type PlannedDay,
+  type ProgramBaseline,
+} from "./prescription";
 
 export function useProgramPrescription(
   program: Program,
@@ -13,6 +18,7 @@ export function useProgramPrescription(
   authLoading: boolean,
 ) {
   const [baseline, setBaseline] = useState<ProgramBaseline | null>(null);
+  const [schedule, setSchedule] = useState<PlannedDay[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -22,6 +28,7 @@ export function useProgramPrescription(
 
     if (userId === null) {
       setBaseline(null);
+      setSchedule([]);
       setLoading(false);
       return;
     }
@@ -31,12 +38,24 @@ export function useProgramPrescription(
     setLoading(true);
     setError("");
     setBaseline(null);
+    setSchedule([]);
 
-    api<ProgramBaseline | null>(
-      `/program-baselines/latest?program=${program.slug}`,
-    )
-      .then((record) => {
-        if (active) setBaseline(record);
+    // The stored plan is optional: if it cannot be loaded, the targets
+    // calculated from the baseline are used and workouts still save.
+    const loadSchedule = api<PlannedDay[]>(
+      `/adaptations/planned-schedule?program=${program.slug}`,
+    ).catch(() => [] as PlannedDay[]);
+
+    Promise.all([
+      api<ProgramBaseline | null>(
+        `/program-baselines/latest?program=${program.slug}`,
+      ),
+      loadSchedule,
+    ])
+      .then(([record, planned]) => {
+        if (!active) return;
+        setBaseline(record);
+        setSchedule(planned);
       })
       .catch((err) => {
         if (active) {
@@ -57,9 +76,13 @@ export function useProgramPrescription(
   }, [program.slug, userId, authLoading]);
 
   const days = useMemo(
-    () => personalizeSchedule(program, templateDays, baseline),
-    [program, templateDays, baseline],
+    () =>
+      applyPlannedTargets(
+        personalizeSchedule(program, templateDays, baseline),
+        schedule,
+      ),
+    [program, templateDays, baseline, schedule],
   );
 
-  return { days, baseline, loading, error };
+  return { days, baseline, schedule, loading, error };
 }

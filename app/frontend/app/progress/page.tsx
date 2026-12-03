@@ -34,13 +34,13 @@ type ExerciseOption = {
 
 type PlannedPrescription = {
   id: number;
+  program_instance_id: number | null;
   program_slug: string;
   program_week: number;
   program_day: number;
   set_count: number;
   engine_version: string;
 };
-
 
 export default function ProgressPage() {
   const { user, loading: authLoading } = useRequireAuth();
@@ -703,6 +703,7 @@ export default function ProgressPage() {
                 <AdaptationRecommendations
                   key={selectedPrescription.id}
                   prescriptionId={selectedPrescription.id}
+                  programInstanceId={selectedPrescription.program_instance_id}
                   exerciseNames={exerciseNames}
                 />
               ) : (

@@ -33,6 +33,7 @@ export type CreateBaselineRequest = {
 
 export type PlannedPrescription = {
   id: number;
+  program_instance_id: number | null;
   program_slug: string;
   program_week: number;
   program_day: number;

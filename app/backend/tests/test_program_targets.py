@@ -1,0 +1,113 @@
+from decimal import Decimal
+
+from app.services.program_definitions import (
+    get_program_definition,
+    required_exercise_slugs,
+)
+from app.services.program_targets import (
+    CATALOG_EXERCISE_IDS,
+    compute_targets,
+)
+
+BW = get_program_definition("bw")
+LDW = get_program_definition("ldw")
+
+def bw_results(push=12, squat=12, plank=40):
+    return [
+        {"exercise_id": "push-up", "value": push, "load_kg": None},
+        {"exercise_id": "bodyweight-squat", "value": squat, "load_kg": None},
+        {"exercise_id": "plank", "value": plank, "load_kg": None},
+    ]
+
+def ldw_results(bench=8, squat=8, rdl=8, load=40.0):
+    return [
+        {"exercise_id": "barbell-bench-press", "value": bench, "load_kg": load},
+        {"exercise_id": "barbell-back-squat", "value": squat, "load_kg": load},
+        {"exercise_id": "romanian-deadlift", "value": rdl, "load_kg": load},
+    ]
+
+def test_every_program_exercise_has_a_database_id():
+    for program in (BW, LDW):
+        assert required_exercise_slugs(program) <= set(CATALOG_EXERCISE_IDS)
+
+def test_database_ids_are_unique():
+    ids = list(CATALOG_EXERCISE_IDS.values())
+    assert len(ids) == len(set(ids))
+
+def test_every_week_day_and_exercise_gets_a_target():
+    for program, results in ((BW, bw_results()), (LDW, ldw_results())):
+        targets = compute_targets(program, results)
+        expected = {
+            (week, day, item.slug)
+            for week in range(1, program.week_count + 1)
+            for day, template in enumerate(program.days, start=1)
+            for item in template.exercises
+        }
+        assert set(targets) == expected
+
+def test_anchor_reps_follow_half_of_the_tested_reps():
+    # 12 tested reps -> 6 starting reps, scaled by the week scheme (10,12,10,12 reps)
+    targets = compute_targets(BW, bw_results(push=12))
+    assert targets[(1, 1, "push-up")].target_reps == 6
+    assert targets[(2, 1, "push-up")].target_reps == 7  # round(6 * 1.2) = 7
+    assert targets[(1, 1, "push-up")].set_count == 3
+
+def test_low_baseline_uses_two_sets():
+    targets = compute_targets(BW, bw_results(push=5))
+    assert targets[(1, 1, "push-up")].set_count == 2
+
+def test_plank_is_timed_half_of_the_tested_seconds():
+    spec = compute_targets(BW, bw_results(plank=40))[(1, 1, "plank")]
+    assert spec.target_duration_seconds == 20
+    assert spec.target_reps is None
+    assert spec.set_count == 2
+    assert spec.load_basis == "bodyweight"
+
+def test_plank_target_is_clamped():
+    assert (
+        compute_targets(BW, bw_results(plank=8))[(1, 1, "plank")].target_duration_seconds
+        == 5
+    )
+    assert (
+        compute_targets(BW, bw_results(plank=600))[(1, 1, "plank")].target_duration_seconds
+        == 120
+    )
+
+def test_zero_baseline_is_flagged_and_stored_with_a_minimum():
+    spec = compute_targets(BW, bw_results(push=0))[(1, 1, "push-up")]
+    assert spec.regression_needed is True
+    assert spec.target_reps == 1
+
+    plank = compute_targets(BW, bw_results(plank=0))[(1, 1, "plank")]
+    assert plank.regression_needed is True
+    assert plank.target_duration_seconds == 5
+
+def test_related_exercise_uses_a_limited_ratio():
+    # 12 tested reps -> 6 starting; ratio = clamp(6/10, 0.75, 1.25) = 0.75
+    targets = compute_targets(BW, bw_results(push=12))
+    assert targets[(1, 1, "pike-push-up")].target_reps == 8  # round(10 * 0.75)
+
+def test_exercise_outside_every_group_keeps_the_template_values():
+    spec = compute_targets(BW, bw_results())[(1, 1, "mountain-climbers")]
+    assert (spec.set_count, spec.target_reps) == (3, 10)
+
+def test_bodyweight_program_never_has_a_weight():
+    for spec in compute_targets(BW, bw_results()).values():
+        assert spec.load_basis == "bodyweight"
+        assert spec.target_weight_kg is None
+
+def test_loaded_program_uses_the_tested_weight_only_for_tested_lifts():
+    targets = compute_targets(LDW, ldw_results(load=42.5))
+
+    bench = targets[(1, 1, "barbell-bench-press")]
+    assert bench.load_basis == "external"
+    assert bench.target_weight_kg == Decimal("42.50")
+
+    # Related lifts have no known load, so none is guessed.
+    fly = targets[(1, 1, "cable-fly")]
+    assert fly.load_basis == "none"
+    assert fly.target_weight_kg is None
+
+def test_loaded_lift_without_a_recorded_load_has_no_weight_target():
+    targets = compute_targets(LDW, ldw_results(load=0))
+    assert targets[(1, 1, "barbell-bench-press")].load_basis == "none"
