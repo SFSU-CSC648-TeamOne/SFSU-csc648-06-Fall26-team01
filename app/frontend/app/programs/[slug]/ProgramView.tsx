@@ -29,6 +29,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   const { user, loading: authLoading } = useAuth();
   const {
     days,
+    schedule,
     baseline,
     loading: baselineLoading,
     error: baselineError,
@@ -92,6 +93,11 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   const totalWorkouts = days.filter(
     (day) => !day.rest && day.prescription !== undefined,
   ).length;
+  const isEnrollmentFinished =
+    schedule.length > 0 &&
+    schedule.every(
+      ({ status }) => status === "completed" || status === "skipped",
+    );
 
   const core = day.exercises.filter((e) => e.role === "core");
   const optional = day.exercises.filter((e) => e.role === "accessory");
@@ -208,14 +214,15 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                 {showMore ? "Show less" : "Read more"}
               </button>
             </p>
-            <div style={{ margin: "20px 0" }}>
-              <Link
-                href={`/assessment/${program.slug}`}
-                className={styles.back}
-              >
-                Take initial assessment →
-              </Link>
-            </div>
+
+            {(programInstanceId === null || isEnrollmentFinished) && (
+              <div style={{ margin: "20px 0" }}>
+                <Link href={`/assessment/${program.slug}`} className={styles.back}>
+                  {isEnrollmentFinished ? "Start another run" : "Take initial assessment"} →
+                </Link>
+              </div>
+            )}
+            
             {completionError && (
               <div role="alert">
                 <p className={styles.banner}>{completionError}</p>
@@ -241,7 +248,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
             </div>
             )}
 
-            {totalWorkouts > 0 && completedCount === totalWorkouts && (
+            {isEnrollmentFinished && (
               <Link
                 href={`/programs/${program.slug}/summary`}
                 className={styles.btnPrimary}

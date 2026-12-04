@@ -31,6 +31,7 @@ function ProgramSummary({ program }: { program: Program }) {
   const templateDays = useMemo(() => buildSchedule(program), [program]);
   const {
     days,
+    schedule,
     programInstanceId,
     completedPrescriptionIds,
     completionError,
@@ -81,6 +82,11 @@ function ProgramSummary({ program }: { program: Program }) {
   const completedCount = workoutDays.filter((day) => day.completed).length;
   const totalWorkouts = workoutDays.length;
   const isComplete = totalWorkouts > 0 && completedCount === totalWorkouts;
+  const canOpenFinalAssessment =
+    schedule.length > 0 &&
+    schedule.every(
+      ({ status }) => status === "completed" || status === "skipped",
+    );
   const percent = totalWorkouts > 0
     ? Math.floor((completedCount / totalWorkouts) * 100)
     : 0;
@@ -142,6 +148,17 @@ function ProgramSummary({ program }: { program: Program }) {
             )}
           </div>
 
+          {canOpenFinalAssessment && (
+            <div style={{ margin: "0 0 24px" }}>
+              <Link
+                href={`/assessment/${slug}?enrollment=${programInstanceId}`}
+                className={styles.btnPrimary}
+              >
+                Open final assessment →
+              </Link>
+            </div>
+          )}
+          
           <h2 style={{ marginBottom: 16 }}>Workout History</h2>
 
           {workoutDays.map((day) => (
