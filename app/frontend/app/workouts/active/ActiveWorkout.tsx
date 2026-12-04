@@ -260,6 +260,11 @@ const prescriptionId =
         actualReps = parsedReps;
       }
 
+      if (currentTarget?.target_weight_kg != null && weight.trim() === "") {
+        setError("Enter the actual weight used in kilograms.");
+        return;
+      }
+      
       if (weight.trim() !== "") {
         const parsedWeight = Number(weight);
 
