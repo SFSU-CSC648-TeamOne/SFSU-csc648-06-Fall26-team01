@@ -20,7 +20,7 @@
 /* Login and signup layout */
 .narrow {
   width: 100%;
-  max-width: 680px;
+  max-width: 520px;
   margin: 0 auto;
   padding: 48px 32px 90px;
   box-sizing: border-box;
@@ -457,7 +457,7 @@ a.row:hover {
 
   .narrow {
     width: 100%;
-    max-width: 680px;
+    max-width: 520px;
     padding: 36px 20px 60px;
     box-sizing: border-box;
   }
