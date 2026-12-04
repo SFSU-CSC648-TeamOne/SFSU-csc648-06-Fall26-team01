@@ -95,7 +95,7 @@ def test_chat_flow_and_isolation(isolated_api, monkeypatch):
     monkeypatch.setattr(
         chat_service,
         "generate_reply",
-        lambda history, user, profile: f"Test reply to: {history[-1].content}",
+        lambda history, user, profile, catalog: f"Test reply to: {history[-1].content}",
     )
     h = auth(c)
     h2 = auth(c)

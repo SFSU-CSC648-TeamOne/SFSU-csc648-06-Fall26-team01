@@ -61,7 +61,7 @@ def create_chat(headers):
 def mock_gemini(monkeypatch):
     """Replace Gemini generation with a predictable reply."""
 
-    def fake_reply(history, user, profile):
+    def fake_reply(history, user, profile, catalog):
         return f"Coach reply: {history[-1].content}"
 
     monkeypatch.setattr(
@@ -160,7 +160,7 @@ def test_p1_07_authentication_required():
 def test_p1_07_chat_service_failure(monkeypatch):
     """The API reports chatbot service unavailability."""
 
-    def unavailable(history, user, profile):
+    def unavailable(history, user, profile, catalog):
         raise chat_service.GeminiUnavailableError(
             "Chat temporarily unavailable."
         )
