@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationFailed
-from app.models.enums import EntryStatus, LoadBasis
+from app.models.enums import EntryStatus, LoadBasis, PrescriptionStatus
 from app.models.prescription import (
     PrescriptionSet,
     WorkoutPrescription,
@@ -422,6 +422,32 @@ def get_record(
         ],
     )
 
+def completed_prescription_ids(
+    db: Session,
+    user: User,
+    program_instance_id: int,
+) -> list[int]:
+    """Return the completed prescription IDs for an owned enrollment."""
+    instance_id = db.scalar(
+        select(ProgramInstance.id).where(
+            ProgramInstance.id == program_instance_id,
+            ProgramInstance.user_id == user.id,
+        )
+    )
+    if instance_id is None:
+        raise NotFoundError("Program enrollment not found.")
+
+    return list(
+        db.scalars(
+            select(WorkoutPrescription.id)
+            .where(
+                WorkoutPrescription.program_instance_id == instance_id,
+                WorkoutPrescription.user_id == user.id,
+                WorkoutPrescription.status == PrescriptionStatus.completed.value,
+            )
+            .order_by(WorkoutPrescription.id)
+        )
+    )
 
 TOTAL_DAYS = 20
 

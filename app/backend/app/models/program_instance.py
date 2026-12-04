@@ -79,6 +79,11 @@ class ProgramInstance(Base):
         nullable=True,
     )
 
+    final_baseline_id: Mapped[int | None] = mapped_column(
+        ForeignKey("program_baselines.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+
     status: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
@@ -98,4 +103,11 @@ class ProgramInstance(Base):
     )
 
     user = relationship("User")
-    source_baseline = relationship("ProgramBaseline")
+    source_baseline = relationship(
+        "ProgramBaseline",
+        foreign_keys=[source_baseline_id],
+    )
+    final_baseline = relationship(
+        "ProgramBaseline",
+        foreign_keys=[final_baseline_id],
+    )

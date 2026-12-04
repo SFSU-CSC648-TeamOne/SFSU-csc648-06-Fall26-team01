@@ -2,8 +2,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { useEffect, useState, Suspense } from "react";
 
 import Navbar from "../../../components/Navbar";
 import { api, useRequireAuth } from "../../../lib/auth";
@@ -31,13 +31,52 @@ type Baseline = {
   created_at: string;
 };
 
+type AssessmentComparison = {
+  baseline: Baseline;
+  final: Baseline | null;
+};
+
 type FormResult = {
   value: string;
   load_kg: string;
 };
 
 export default function ProgramAssessmentPage() {
+  return (
+    <Suspense fallback={<p className={s.muted}>Loading assessment...</p>}>
+      <AssessmentRoute />
+    </Suspense>
+  );
+}
+
+function AssessmentRoute() {
   const { slug } = useParams<{ slug: string }>();
+  const enrollment = useSearchParams().get("enrollment");
+
+  return (
+    <AssessmentForm
+      key={JSON.stringify([slug, enrollment])}
+      slug={slug}
+      enrollment={enrollment}
+    />
+  );
+}
+
+function AssessmentForm({
+  slug,
+  enrollment,
+}: {
+  slug: string;
+  enrollment: string | null;
+}) {
+  const isFinal = enrollment !== null;
+  const enrollmentId = Number(enrollment);
+  const finalPath =
+    enrollment !== null &&
+    /^[1-9]\d*$/.test(enrollment) &&
+    Number.isSafeInteger(enrollmentId)
+      ? `/program-baselines/enrollments/${enrollmentId}/final-assessment`
+      : null;
   const { user, loading: authLoading } = useRequireAuth();
 
   const program = getProgram(slug);
@@ -53,25 +92,52 @@ export default function ProgramAssessmentPage() {
   useEffect(() => {
     if (authLoading || !user || !program) return;
 
+    if (isFinal && !finalPath) {
+      setError("This final assessment link has an invalid enrollment ID.");
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
     setLoading(true);
+    setTests([]);
+    setPrevious(null);
     setSaved(null);
     setError("");
 
+    const loadAssessment = finalPath
+      ? api<AssessmentComparison>(finalPath)
+      : api<Baseline | null>(
+          `/program-baselines/latest?program=${slug}`,
+        ).then((baseline) => ({ baseline, final: null }));
+
     Promise.all([
       api<Test[]>(`/program-baselines/tests?program=${slug}`),
-      api<Baseline | null>(`/program-baselines/latest?program=${slug}`),
+      loadAssessment,
     ])
-      .then(([testList, latest]) => {
+      .then(([testList, assessment]) => {
+        if (!active) return;
+        if (isFinal && assessment.baseline?.program_slug !== slug) {
+          throw new Error("This enrollment belongs to a different program.");
+        }
+
         setTests(testList);
-        setPrevious(latest);
+        setPrevious(assessment.baseline);
+        setSaved(assessment.final);
       })
       .catch((err) => {
-        setError(
-          err instanceof Error ? err.message : "Unable to load assessment."
-        );
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load assessment.");
+        }
       })
-      .finally(() => setLoading(false));
-  }, [authLoading, user?.id, slug, program?.slug]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, user?.id, slug, program?.slug, isFinal, finalPath]);
 
   function update(
     exerciseId: string,
@@ -136,6 +202,19 @@ export default function ProgramAssessmentPage() {
     }));
 
     try {
+      if (isFinal) {
+        if (!finalPath) return;
+
+        const assessment = await api<AssessmentComparison>(finalPath, {
+          method: "POST",
+          body: JSON.stringify({ results }),
+        });
+
+        setPrevious(assessment.baseline);
+        setSaved(assessment.final);
+        return;
+      }
+
       const record = await api<Baseline>("/program-baselines", {
         method: "POST",
         body: JSON.stringify({
@@ -148,7 +227,7 @@ export default function ProgramAssessmentPage() {
       setPrevious(record);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to save baseline."
+        err instanceof Error ? err.message : "Failed to save assessment."
       );
     } finally {
       setSaving(false);
@@ -188,11 +267,11 @@ export default function ProgramAssessmentPage() {
         </Link>
 
         <p className={s.kicker} style={{ marginTop: 28 }}>
-          Initial assessment / {program.name}
+          {isFinal ? "Final assessment" : "Initial assessment"} / {program.name}
         </p>
 
         <h1 className={s.h1}>
-          Your starting <span>point.</span>
+          {isFinal ? "Compare your results" : "Your starting point"}
         </h1>
 
         <p className={s.lead}>
@@ -217,7 +296,7 @@ export default function ProgramAssessmentPage() {
               borderRadius: 18,
             }}
           >
-            <p className={s.kicker}>Baseline saved</p>
+            <p className={s.kicker}>{isFinal ? "Final assessment saved" : "Baseline saved"}</p>
 
             <h2>Assessment complete</h2>
 
@@ -234,6 +313,12 @@ export default function ProgramAssessmentPage() {
                   (item) => item.id === result.exercise_id
                 );
 
+                const startingResult = isFinal
+                  ? previous?.results.find(
+                      (item) => item.exercise_id === result.exercise_id,
+                    )
+                  : undefined;
+
                 return (
                   <div
                     key={result.exercise_id}
@@ -248,20 +333,23 @@ export default function ProgramAssessmentPage() {
                       {test?.name ?? result.exercise_id}
                     </strong>
 
+                    {startingResult && (
+                      <p>
+                        Starting: {startingResult.value} {test?.metric ?? "reps"}
+                        {startingResult.load_kg !== null &&
+                          ` at ${startingResult.load_kg} kg`}
+                      </p>
+                    )}
+
                     <p style={{ marginTop: 10 }}>
+                      {isFinal ? "Final: " : ""}
                       {result.value} {test?.metric ?? "reps"}
-                      {result.load_kg !== null &&
-                        ` at ${result.load_kg} kg`}
+                      {result.load_kg !== null && ` at ${result.load_kg} kg`}
                     </p>
                   </div>
                 );
               })}
             </div>
-
-            <p className={s.muted} style={{ marginTop: 24 }}>
-              Your baseline has been saved. Personalized sets and reps
-              will be connected in the next implementation section.
-            </p>
 
             <div className={s.actions}>
               <Link href={`/programs/${program.slug}`} className={s.btn}>
@@ -278,7 +366,7 @@ export default function ProgramAssessmentPage() {
           </section>
         ) : loading ? (
           <p className={s.muted}>Loading assessment...</p>
-        ) : previous ? (
+        ) : tests.length === 0 ? null : previous && !isFinal ? (
           <section
             className={s.card}
             style={{
@@ -428,7 +516,7 @@ export default function ProgramAssessmentPage() {
               disabled={!complete || saving}
               style={{ marginTop: 24 }}
             >
-              {saving ? "Saving..." : "Save initial assessment ↗"}
+              {saving ? "Saving..." : isFinal ? "Save final assessment" : "Save initial assessment ↗"}
             </button>
           </form>
         )}

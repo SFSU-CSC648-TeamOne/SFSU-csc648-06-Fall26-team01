@@ -87,7 +87,7 @@ const mockPush = jest.fn();
 
 function setup(options?: { failSave?: boolean }) {
   mockAuth.mockReturnValue({
-    user: null,
+    user: { id: 7 },
     loading: false,
   });
 
@@ -95,8 +95,38 @@ function setup(options?: { failSave?: boolean }) {
     push: mockPush,
   });
 
+  const [templateDay] = require("../app/programs/programsData").buildSchedule();
+  const plannedSets = [1, 2].map((setNumber) => ({
+    id: 500 + setNumber,
+    exercise_id: 101,
+    set_number: setNumber,
+    target_reps: 2,
+    target_duration_seconds: null,
+    target_weight_kg: null,
+    load_basis: "bodyweight",
+    is_optional: false,
+  }));
+
   mockPrescription.mockReturnValue({
-    days: require("../app/programs/programsData").buildSchedule(),
+    days: [
+      {
+        ...templateDay,
+        week: 2,
+        day: 1,
+        number: 8,
+        prescription: {
+          id: 42,
+          program_instance_id: 17,
+          program_slug: "strength-builder",
+          program_week: 2,
+          program_day: 1,
+          status: "planned",
+          sets: plannedSets,
+        },
+        exercises: [{ ...templateDay.exercises[0], plannedSets }],
+      },
+    ],
+    programInstanceId: 17,
     loading: false,
     error: "",
     refresh: jest.fn(),
@@ -172,7 +202,7 @@ describe("Exercise Workout", () => {
     setup();
 
     expect(await screen.findByText("Push Up")).toBeInTheDocument();
-    expect(screen.getByText(/2 sets × 2 reps/)).toBeInTheDocument();
+    expect(screen.getByText(/2 prescribed sets/)).toBeInTheDocument();
     expect(screen.getByText(/Chest/)).toBeInTheDocument();
   });
 
@@ -286,17 +316,19 @@ describe("Exercise Workout", () => {
     expect(submittedData).toEqual(
       expect.objectContaining({
         program_slug: "strength-builder",
-        program_week: 1,
+        program_week: 2,
         program_day: 1,
         entries: expect.arrayContaining([
           expect.objectContaining({
-            exercise_id: 55,
+            exercise_id: 101,
+            prescription_set_id: 501,
             set_number: 1,
             reps: 2,
             status: "completed",
           }),
           expect.objectContaining({
-            exercise_id: 55,
+            exercise_id: 101,
+            prescription_set_id: 502,
             set_number: 2,
             reps: 2,
             status: "completed",

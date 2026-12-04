@@ -1,18 +1,18 @@
-import logging
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Literal, Optional, Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, status, Path
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.errors import ValidationFailed
+from app.core.errors import ConflictError, NotFoundError, ValidationFailed
+from app.models import User
+from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.models.program_baseline import ProgramBaseline
 from app.services.baseline_enrollment import enroll_from_baseline
 
-logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/program-baselines",
@@ -76,9 +76,12 @@ class ResultIn(BaseModel):
     load_kg: Optional[float] = Field(default=None, ge=0, le=1000)
 
 
-class BaselineIn(BaseModel):
-    program_slug: Literal["bw", "ldw"]
+class FinalAssessmentIn(BaseModel):
     results: list[ResultIn]
+
+
+class BaselineIn(FinalAssessmentIn):
+    program_slug: Literal["bw", "ldw"]
 
 
 class BaselineOut(BaseModel):
@@ -88,6 +91,9 @@ class BaselineOut(BaseModel):
     results: list[ResultIn]
     created_at: datetime
 
+class FinalAssessmentOut(BaseModel):
+    baseline: BaselineOut
+    final: BaselineOut | None
 
 @router.get("/tests", response_model=list[TestOut])
 def get_tests(program: Literal["bw", "ldw"] = Query(...)):
@@ -105,6 +111,9 @@ def latest_baseline(
         .where(
             ProgramBaseline.user_id == user.id,
             ProgramBaseline.program_slug == program,
+            ~select(ProgramInstance.id)
+            .where(ProgramInstance.final_baseline_id == ProgramBaseline.id)
+            .exists(),
         )
         .order_by(
             ProgramBaseline.created_at.desc(),
@@ -113,54 +122,134 @@ def latest_baseline(
         .limit(1)
     )
 
+def _validate_results(program_slug: str, results: list[ResultIn]) -> None:
+    tests = TESTS.get(program_slug)
+    if tests is None:
+        raise ValidationFailed("Unsupported assessment program.")
 
-@router.post(
-    "",
-    response_model=BaselineOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_baseline(
-    body: BaselineIn,
-    user: CurrentUser,
-    db: DbSession,
-):
-    expected = {test["id"]: test for test in TESTS[body.program_slug]}
-
-    received = [result.exercise_id for result in body.results]
+    expected = {test["id"]: test for test in tests}
+    received = [result.exercise_id for result in results]
 
     if len(received) != len(expected) or set(received) != set(expected):
         raise ValidationFailed("Submit exactly one result for each required exercise.")
 
-    for result in body.results:
+    for result in results:
         test = expected[result.exercise_id]
-
-        if test["weighted"]:
-            if result.load_kg is None:
-                raise ValidationFailed(f"{test['name']} requires a recorded load.")
-        elif result.load_kg is not None:
+        if test["weighted"] and result.load_kg is None:
+            raise ValidationFailed(f"{test['name']} requires a recorded load.")
+        if not test["weighted"] and result.load_kg is not None:
             raise ValidationFailed(f"{test['name']} does not require a load.")
 
-    record = ProgramBaseline(
-        user_id=user.id,
-        program_slug=body.program_slug,
-        attempt_id=str(uuid4()),
-        results=[result.model_dump() for result in body.results],
-    )
 
-    db.add(record)
-    db.commit()
-    db.refresh(record)
-
-    # Keep the assessment even if creating its planned prescriptions fails.
+@router.post("", response_model=BaselineOut, status_code=status.HTTP_201_CREATED)
+def create_baseline(body: BaselineIn, user: CurrentUser, db: DbSession):
+    _validate_results(body.program_slug, body.results)
+    user_id = user.id
 
     try:
-        enroll_from_baseline(db, user_id=user.id, baseline=record)
-    except Exception:
-        logger.exception(
-            "Could not create program enrollment for baseline %s",
-            record.id,
+        db.execute(select(User.id).where(User.id == user_id).with_for_update())
+        active_id = db.scalar(
+            select(ProgramInstance.id)
+            .where(
+                ProgramInstance.user_id == user_id,
+                ProgramInstance.program_slug == body.program_slug,
+                ProgramInstance.status == ProgramInstanceStatus.active.value,
+            )
+            .limit(1)
         )
-        db.rollback()
-        db.refresh(record)
+        if active_id is not None:
+            raise ConflictError("This program already has an active enrollment.")
 
+        record = ProgramBaseline(
+            user_id=user_id,
+            program_slug=body.program_slug,
+            attempt_id=str(uuid4()),
+            results=[result.model_dump() for result in body.results],
+        )
+        db.add(record)
+        db.flush()
+        enroll_from_baseline(db, user_id=user_id, baseline=record)
+    except Exception:
+        db.rollback()
+        raise
+
+    db.refresh(record)
     return record
+
+def _assessment_enrollment(
+    db: DbSession,
+    user: CurrentUser,
+    program_instance_id: int,
+    *,
+    lock: bool = False,
+) -> tuple[ProgramInstance, ProgramBaseline]:
+    statement = select(ProgramInstance).where(
+        ProgramInstance.id == program_instance_id,
+        ProgramInstance.user_id == user.id,
+    )
+    if lock:
+        statement = statement.with_for_update()
+
+    instance = db.scalar(statement)
+    if instance is None:
+        raise NotFoundError("Program enrollment not found.")
+    if instance.status != ProgramInstanceStatus.completed.value:
+        raise ConflictError("Finish the program before taking its final assessment.")
+
+    baseline = instance.source_baseline
+    if (
+        baseline is None
+        or baseline.user_id != user.id
+        or baseline.program_slug != instance.program_slug
+    ):
+        raise ConflictError("This enrollment has no valid starting assessment.")
+
+    return instance, baseline
+
+
+@router.get(
+    "/enrollments/{program_instance_id}/final-assessment",
+    response_model=FinalAssessmentOut,
+)
+def get_final_assessment(
+    program_instance_id: Annotated[int, Path(gt=0)],
+    user: CurrentUser,
+    db: DbSession,
+):
+    instance, baseline = _assessment_enrollment(db, user, program_instance_id)
+    return {"baseline": baseline, "final": instance.final_baseline}
+
+
+@router.post(
+    "/enrollments/{program_instance_id}/final-assessment",
+    response_model=FinalAssessmentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def save_final_assessment(
+    program_instance_id: Annotated[int, Path(gt=0)],
+    body: FinalAssessmentIn,
+    user: CurrentUser,
+    db: DbSession,
+):
+    try:
+        instance, baseline = _assessment_enrollment(
+            db, user, program_instance_id, lock=True
+        )
+        if instance.final_baseline_id is not None:
+            raise ConflictError("A final assessment is already saved for this enrollment.")
+
+        _validate_results(instance.program_slug, body.results)
+        final = ProgramBaseline(
+            user_id=user.id,
+            program_slug=instance.program_slug,
+            attempt_id=str(uuid4()),
+            results=[result.model_dump() for result in body.results],
+        )
+        instance.final_baseline = final
+        db.add(final)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {"baseline": baseline, "final": final}

@@ -70,8 +70,11 @@ class ScheduledPrescriptionOut(BaseModel):
     program_slug: str
     program_week: int
     program_day: int
+    status: PrescriptionStatus
     sets: list[ScheduledSetOut]
 
+class ScheduledPrescriptionDetailOut(ScheduledPrescriptionOut):
+    workout_session_id: int | None
 
 class AdaptationDecisionOut(BaseModel):
     action: Literal[
@@ -300,6 +303,7 @@ def get_planned_schedule(
             program_slug=prescription.program_slug,
             program_week=prescription.program_week,
             program_day=prescription.program_day,
+            status=prescription.status,
             sets=[
                 ScheduledSetOut(
                     id=item.id,
@@ -323,6 +327,36 @@ def get_planned_schedule(
         )
         for prescription in db.scalars(statement).all()
     ]
+
+@router.get(
+    "/planned-prescriptions/{prescription_id}",
+    response_model=ScheduledPrescriptionDetailOut,
+)
+def get_planned_prescription(
+    user: CurrentUser,
+    db: DbSession,
+    prescription_id: Annotated[int, Path(gt=0)],
+):
+    statement = (
+        select(WorkoutPrescription)
+        .join(WorkoutPrescription.program_instance)
+        .options(selectinload(WorkoutPrescription.sets))
+        .where(
+            WorkoutPrescription.id == prescription_id,
+            WorkoutPrescription.user_id == user.id,
+            WorkoutPrescription.status == PrescriptionStatus.planned.value,
+            ProgramInstance.user_id == user.id,
+            ProgramInstance.program_slug == WorkoutPrescription.program_slug,
+            ProgramInstance.status == ProgramInstanceStatus.active.value,
+        )
+    )
+    prescription = db.scalar(statement)
+    if prescription is None:
+        raise NotFoundError("Planned workout prescription not found.")
+
+    return ScheduledPrescriptionDetailOut.model_validate(
+        prescription, from_attributes=True
+    )
 
 
 # --------------------------------------------------

@@ -150,9 +150,11 @@ export type PlannedSet = {
 
 export type PlannedDay = {
   id: number;
+  program_instance_id: number;
   program_slug: string;
   program_week: number;
   program_day: number; // workout day inside the week (1-5)
+  status: "planned" | "completed" | "skipped";
   sets: PlannedSet[];
 };
 
@@ -172,37 +174,45 @@ export function findPlannedSets(
     .sort((a, b) => a.set_number - b.set_number);
 }
 
-/**
- * Show the stored targets (including approved adjustments) instead of the
- * values calculated from the baseline in the browser.
- *
- * Exercises without a stored plan, and exercises that need a regression
- * (target of 0), keep their calculated values.
- */
+/** A schedule day with saved targets attached where available*/
+export type DayWithPrescription = Omit<ScheduledDay, "exercises"> & {prescription?: PlannedDay;
+  exercises: (ScheduledDay["exercises"][number] & {
+    plannedSets?: PlannedSet[];
+  })[];
+};
+
 export function applyPlannedTargets(
   days: ScheduledDay[],
   schedule: PlannedDay[],
-): ScheduledDay[] {
+): DayWithPrescription[] {
   if (schedule.length === 0) return days;
 
   return days.map((day) => {
     if (day.rest) return day;
 
+    const prescription = schedule.find(
+      (entry) => entry.program_week === day.week && entry.program_day === day.day,
+    );
+    if (!prescription) return day;
+
     return {
       ...day,
+      prescription,
       exercises: day.exercises.map((item) => {
         const catalogId = CATALOG_IDS[item.exercise.id];
 
-        if (catalogId === undefined || item.reps <= 0) return item;
+        if (catalogId === undefined) return item;
 
-        const sets = findPlannedSets(schedule, day.week, day.day, catalogId);
-
-        if (sets.length === 0) return item;
+        const plannedSets = findPlannedSets([prescription], day.week, day.day, catalogId);
+        const first = plannedSets[0];
+        if (!first) return item;
+        if (item.reps <= 0) return {...item, plannedSets };
 
         return {
           ...item,
-          sets: sets.length,
-          reps: sets[0].target_reps ?? sets[0].target_duration_seconds ?? item.reps,
+          plannedSets,
+          sets: plannedSets.length,
+          reps: first.target_reps ?? first.target_duration_seconds ?? item.reps,
         };
       }),
     };

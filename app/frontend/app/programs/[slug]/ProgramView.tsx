@@ -5,14 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "../programs.module.css";
 import Navbar from "../../../components/Navbar";
+import AdaptationRecommendations from "../../../components/AdaptationRecommendations";
 import cardStyles from "../exerciseCards.module.css";
 import { useAuth } from "../../../lib/auth";
+import type { DayWithPrescription, PlannedSet } from "../prescription";
 import {
   readLast,
-  readProgress,
   writeLast,
-  writeProgress,
-  TOTAL_DAYS,
 } from "../../../lib/programProgress";
 import {
   type Program,
@@ -25,15 +24,20 @@ import { useProgramPrescription } from "../useProgramPrescription";
 type Props = { program: Program; days: ScheduledDay[] };
 type View = "daily" | "list";
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
 
 export default function ProgramView({ program, days: templateDays }: Props) {
   const { user, loading: authLoading } = useAuth();
   const {
     days,
+    schedule,
     baseline,
     loading: baselineLoading,
     error: baselineError,
+    programInstanceId,
+    completedPrescriptionIds,
+    completionError,
+    refreshError,
+    refresh,
   } = useProgramPrescription(
     program,
     templateDays,
@@ -45,9 +49,6 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   const [view, setView] = useState<View>("daily");
   const [selected, setSelected] = useState(1);
   const [weekFilter, setWeekFilter] = useState<number | "all">(1);
-  const [done, setDone] = useState<Record<number, string>>({}); // day number -> completed date
-  const [checked, setChecked] = useState<Record<string, boolean>>({}); // exercise key -> done
-  const [date, setDate] = useState(todayISO());
   const [showMore, setShowMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -55,9 +56,6 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   // Load this user's progress and restore the day/view they were on last time in this program.
   useEffect(() => {
     if (authLoading) return;
-    const s = readProgress(uid, program.slug);
-    setDone(s.done);
-    setChecked(s.checked);
     const last = readLast(uid);
     if (last && last.slug === program.slug) {
       setSelected(Math.min(Math.max(1, last.day), days.length));
@@ -69,8 +67,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
 
   useEffect(() => {
     if (!loaded) return;
-    writeProgress(uid, program.slug, { done, checked });
-  }, [done, checked, loaded, uid, program.slug]);
+  }, [loaded, uid, program.slug]);
 
   // Remember the program tab the user is on, for "Continue where you left off".
   useEffect(() => {
@@ -86,10 +83,21 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   const day = days[selected - 1];
   const [minMin, maxMin] = useMemo(() => minutesRange(days), [days]);
 
-  // Count only completed workout days, excluding rest days.
-  const completedCount = Object.keys(done).filter((key) =>
-    days.some((d) => !d.rest && d.number === Number(key)),
+  const completedIds = new Set(completedPrescriptionIds);
+  const isDayComplete = (day: DayWithPrescription) =>
+    !day.rest &&
+    day.prescription !== undefined &&
+    completedIds.has(day.prescription.id);
+
+  const completedCount = days.filter(isDayComplete).length;
+  const totalWorkouts = days.filter(
+    (day) => !day.rest && day.prescription !== undefined,
   ).length;
+  const isEnrollmentFinished =
+    schedule.length > 0 &&
+    schedule.every(
+      ({ status }) => status === "completed" || status === "skipped",
+    );
 
   const core = day.exercises.filter((e) => e.role === "core");
   const optional = day.exercises.filter((e) => e.role === "accessory");
@@ -98,32 +106,11 @@ export default function ProgramView({ program, days: templateDays }: Props) {
     stripRef.current?.scrollBy({ left: dir * 280, behavior: "smooth" });
   }
 
-  function toggleExercise(key: string) {
-    setChecked((c) => ({ ...c, [key]: !c[key] }));
-  }
-
-  function markComplete() {
-    setDone((d) => {
-      const n = { ...d };
-      if (n[day.number]) delete n[day.number];
-      else n[day.number] = date;
-      return n;
-    });
-  }
-
   function openDay(n: number) {
     setSelected(n);
     setView("daily");
     if (typeof window !== "undefined")
       window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  // Move to the next calendar day after completing the current workout.
-  function goToNextDay() {
-    if (!done[day.number] || day.number >= days.length) return;
-
-    openDay(day.number + 1);
-    setDate(todayISO());
   }
 
   const listDays = days.filter(
@@ -141,8 +128,14 @@ export default function ProgramView({ program, days: templateDays }: Props) {
       </>
     );
   }
-
-  if (baselineError) {
+ /** if the user is logged in and there's a baseline error,
+  * the user must be logged in to see their assessment and 
+  * targets. Display an error message.
+  * if the user is logged in and there's no baseline, prompt the 
+  * user to complete their initial assessment before beginning 
+  * training. 
+  */
+  if (user && baselineError) {
     return (
       <>
         <Navbar />
@@ -150,28 +143,29 @@ export default function ProgramView({ program, days: templateDays }: Props) {
           <p className={styles.banner} role="alert">
             {baselineError}
           </p>
+          <button type="button" className={styles.btnPrimary} onClick={refresh}>
+            Retry
+          </button>
         </main>
       </>
     );
   }
 
-  if (user && !baseline) {
+  if (user && programInstanceId === null) {
     return (
       <>
         <Navbar />
         <main className={styles.page}>
-          <p className={styles.kicker}>Initial assessment required</p>
+          <p className={styles.kicker}>No active training plan</p>
 
-          <h1 className={styles.h1}>Establish your starting point.</h1>
+          <h1 className={styles.h1}>Set up your training plan</h1>
           <p className={styles.lead}>
-            Complete your {program.fullName} assessment before beginning
-            training.
+            Complete your {program.fullName} assessment to generate your plan.
           </p>
           <Link
             href={`/assessment/${program.slug}`}
             className={styles.btnPrimary}
-          >
-            Take initial assessment →
+          > {baseline ? "Retake assessment" : "Take initial assessment"} →
           </Link>
         </main>
       </>
@@ -220,30 +214,41 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                 {showMore ? "Show less" : "Read more"}
               </button>
             </p>
-            <div style={{ margin: "20px 0" }}>
-              <Link
-                href={`/assessment/${program.slug}`}
-                className={styles.back}
-              >
-                Take initial assessment →
-              </Link>
-            </div>
+
+            {(programInstanceId === null || isEnrollmentFinished) && (
+              <div style={{ margin: "20px 0" }}>
+                <Link href={`/assessment/${program.slug}`} className={styles.back}>
+                  {isEnrollmentFinished ? "Start another run" : "Take initial assessment"} →
+                </Link>
+              </div>
+            )}
+            
+            {completionError && (
+              <div role="alert">
+                <p className={styles.banner}>{completionError}</p>
+                <button type="button" className={styles.btnPrimary} onClick={refresh}>
+                  Retry progress
+                </button>
+              </div>
+            )}
+            {totalWorkouts > 0 && !completionError && (
             <div className={styles.progressWrap}>
               <div className={styles.progressTop}>
                 <span className={styles.label}>Progress</span>
                 <span>
-                  {completedCount}/{TOTAL_DAYS} days
+                  {completedCount}/{totalWorkouts} days
                 </span>
               </div>
               <div className={styles.bar}>
                 <div
                   className={styles.barFill}
-                  style={{ width: `${(completedCount / TOTAL_DAYS) * 100}%` }}
+                  style={{ width: `${(completedCount / totalWorkouts) * 100}%` }}
                 />
               </div>
             </div>
+            )}
 
-            {completedCount >= TOTAL_DAYS && (
+            {isEnrollmentFinished && (
               <Link
                 href={`/programs/${program.slug}/summary`}
                 className={styles.btnPrimary}
@@ -299,13 +304,13 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                           styles.dayTab,
                           d.number === selected ? styles.dayTabOn : "",
                           d.rest ? styles.dayTabRest : "",
-                          done[d.number] ? styles.dayTabDone : "",
+                          isDayComplete(d) ? styles.dayTabDone : "",
                         ].join(" ")}
                         onClick={() => setSelected(d.number)}
                         aria-current={d.number === selected}
                       >
                         {d.rest ? "Rest Day" : `Day ${d.number}`}
-                        {done[d.number] && (
+                        {isDayComplete(d) && (
                           <span aria-label="completed"> ✓</span>
                         )}
                       </button>
@@ -328,13 +333,25 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                     <h2 className={styles.h2}>
                       {day.rest ? "Rest Day" : `Day ${day.number}'s Workout`}
                     </h2>
-                    {!day.rest && (
-                      <p className={styles.meta}>
-                        {day.title} · {day.exercises.length} Workouts |{" "}
-                        {day.totalMinutes} Mins Total ({day.coreMinutes} Mins +{" "}
-                        {day.optionalMinutes} Mins Optional)
-                      </p>
+                    {refreshError && (
+                      <div role="alert">
+                        <p className={styles.banner}>{refreshError}</p>
+                        <button type="button" className={styles.btnPrimary} onClick={refresh}>
+                          Retry loading targets
+                        </button>
+                      </div>
                     )}
+
+                    {!day.rest &&
+                      day.prescription?.status === "planned" &&
+                      programInstanceId !== null && (
+                        <AdaptationRecommendations
+                          key={day.prescription.id}
+                          prescriptionId={day.prescription.id}
+                          programInstanceId={programInstanceId}
+                          onApplied={refresh}
+                        />
+                      )}
                   </div>
 
                   {day.rest ? (
@@ -351,16 +368,17 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                         <TimelineItem
                           key={e.key}
                           e={e}
-                          checked={!!checked[e.key]}
-                          onToggle={() => toggleExercise(e.key)}
                           slug={program.slug}
+                          enrolled={!!programInstanceId}
                         />
                       ))}
-                      <li className={styles.pillRow}>
-                        <span className={styles.pillDone}>
-                          Workout Complete
-                        </span>
-                      </li>
+                      {isDayComplete(day) && (
+                        <li className={styles.pillRow}>
+                          <span className={styles.pillDone}>
+                            Workout Complete
+                          </span>
+                        </li>
+                      )}
                       {optional.length > 0 && (
                         <li className={styles.pillRow}>
                           <span className={styles.pillOpt}>Optional</span>
@@ -370,46 +388,22 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                         <TimelineItem
                           key={e.key}
                           e={e}
-                          checked={!!checked[e.key]}
-                          onToggle={() => toggleExercise(e.key)}
                           slug={program.slug}
-                          optional
+                          enrolled={!!programInstanceId}
                         />
                       ))}
                     </ol>
                   )}
 
-                  {!day.rest && (
+                  {isDayComplete(day) && day.number < days.length && (
                     <div className={styles.completeRow}>
-                      <label className={styles.dateLabel}>
-                        <span className={styles.label}>Completed on</span>
-                        <input
-                          type="date"
-                          value={done[day.number] ?? date}
-                          disabled={!!done[day.number]}
-                          onChange={(e) => setDate(e.target.value)}
-                        />
-                      </label>
-
                       <button
-                        className={
-                          done[day.number] ? styles.btnGhost : styles.btnPrimary
-                        }
-                        onClick={markComplete}
+                        type="button"
+                        className={styles.btnPrimary}
+                        onClick={() => openDay(day.number + 1)}
                       >
-                        {done[day.number]
-                          ? `Unmark Day ${day.number}`
-                          : `Mark Day ${day.number} As Complete`}
+                        Next Day →
                       </button>
-
-                      {done[day.number] && day.number < days.length && (
-                        <button
-                          className={styles.btnPrimary}
-                          onClick={goToNextDay}
-                        >
-                          Next Day →
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
@@ -478,7 +472,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                               >
                                 <h4>
                                   Day {d.number}
-                                  {done[d.number] && (
+                                  {isDayComplete(d) && (
                                     <span className={styles.tick}> ✓</span>
                                   )}
                                 </h4>
@@ -519,33 +513,33 @@ export default function ProgramView({ program, days: templateDays }: Props) {
   );
 }
 
-type Ex = ScheduledDay["exercises"][number];
-
+type Ex = DayWithPrescription["exercises"][number];
+function formatTarget(set: PlannedSet): string {
+  const effort = set.target_duration_seconds !== null
+    ? `${set.target_duration_seconds} sec`
+    : set.target_reps !== null
+      ? `${set.target_reps} reps`
+      : "Target unavailable";
+  return set. target_weight_kg !== null
+    ? `${effort} at ${set.target_weight_kg} kg`
+    : effort;
+}
 function TimelineItem({
   e,
-  checked,
-  onToggle,
   slug,
+  enrolled,
   optional,
 }: {
   e: Ex;
-  checked: boolean;
-  onToggle: () => void;
   slug: string;
+  enrolled: boolean;
   optional?: boolean;
 }) {
   const router = useRouter();
   const open = () => router.push(`/programs/${slug}/exercise/${e.key}`);
   return (
     <li className={styles.tItem}>
-      <button
-        className={checked ? styles.markerOn : styles.marker}
-        onClick={onToggle}
-        aria-pressed={checked}
-        aria-label={`Mark ${e.exercise.name} done`}
-      >
-        {checked ? "✓" : ""}
-      </button>
+      <span className={styles.marker} aria-hidden="true"/>
       {/* The whole card opens this exercise's own workout page. */}
       <div
         className={`${styles.workoutCard} ${cardStyles.cardClickable}`}
@@ -575,10 +569,16 @@ function TimelineItem({
             {optional && <span className={styles.optTag}> optional</span>}
           </h3>
           <p>
-            {e.reps === 0
-              ? "Regression required"
-              : `${e.sets} sets x ${e.reps} ${e.exercise.id === "plank" ? "sec" : "reps"}`}{" "}
-            {" . "}
+            {enrolled
+              ? e.plannedSets?.length
+                ? e.plannedSets
+                    .map((set) => `Set ${set.set_number}: ${formatTarget(set)}`)
+                    .join(" · ")
+                : "Saved targets unavailable"
+              : `${e.sets} sets × ${e.reps} ${
+                  e.exercise.id === "plank" || e.exercise.id === "wall-sit" ? "sec" : "reps"
+                }`}
+            {" · "}
             {e.exercise.muscle}
           </p>
           <p className={styles.equip}>{e.exercise.equipment}</p>

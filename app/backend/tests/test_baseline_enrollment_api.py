@@ -9,8 +9,8 @@ Uses the in-memory SQLite fixtures from conftest.py.
 import pytest
 from sqlalchemy import select
 
-from app.models import Exercise, WorkoutPrescription
-from app.models.program_instance import ProgramInstance
+from app.models import Exercise
+from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.services.program_targets import CATALOG_EXERCISE_IDS
 
 BW_RESULTS = [
@@ -110,40 +110,87 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
     assert {s["target_weight_kg"] for s in fly} == {None}
 
 
-def test_retaking_the_baseline_replaces_the_active_plan(
-    client, make_user, db_session, exercises
+def test_starting_assessment_cannot_replace_an_active_plan(
+    client, make_user, exercises
 ):
     user = make_user()
+    first = post_baseline(client, user, "bw", BW_RESULTS)
+    assert first.status_code == 201, first.text
+    original_schedule = get_schedule(client, user, "bw")
 
-    post_baseline(client, user, "bw", BW_RESULTS)
-    post_baseline(client, user, "bw", BW_RESULTS)
+    second = post_baseline(client, user, "bw", BW_RESULTS)
 
-    instances = db_session.scalars(select(ProgramInstance)).all()
-    assert sorted(i.status for i in instances) == ["abandoned", "active"]
-
-    old = next(i for i in instances if i.status == "abandoned")
-    old_status = db_session.scalars(
-        select(WorkoutPrescription.status).where(
-            WorkoutPrescription.program_instance_id == old.id
-        )
-    ).all()
-    assert set(old_status) == {"skipped"}
-
-    # Only the new plan is visible.
-    assert len(get_schedule(client, user, "bw")) == 20
+    assert second.status_code == 409, second.text
+    assert get_schedule(client, user, "bw") == original_schedule
 
 
-def test_baseline_is_saved_even_if_the_schedule_cannot_be_built(
-    client, make_user
-):
-    # No exercises were seeded, so the enrollment fails validation.
+def test_failed_schedule_rolls_back_the_starting_assessment(client, make_user):
+    # The exercise catalog is empty for this test.
     user = make_user()
 
     response = post_baseline(client, user, "bw", BW_RESULTS)
 
-    assert response.status_code == 201
+    assert response.status_code == 422, response.text
     assert get_schedule(client, user, "bw") == []
 
+    latest = client.get(
+        "/api/program-baselines/latest",
+        params={"program": "bw"},
+        headers=user["headers"],
+    )
+    assert latest.status_code == 200, latest.text
+    assert latest.json() is None
+
+def test_final_assessment_belongs_to_the_completed_enrollment(
+    client, make_user, db_session, exercises
+):
+    user = make_user()
+    other = make_user(email="other-assessment@example.com")
+    initial = post_baseline(client, user, "bw", BW_RESULTS)
+    assert initial.status_code == 201, initial.text
+    baseline = initial.json()
+
+    instance_id = get_schedule(client, user, "bw")[0]["program_instance_id"]
+    url = f"/api/program-baselines/enrollments/{instance_id}/final-assessment"
+    results = [{**result, "value": result["value"] + 2} for result in BW_RESULTS]
+
+    early = client.post(url, json={"results": results}, headers=user["headers"])
+    assert early.status_code == 409, early.text
+
+    # Set up the completed state directly to test the assessment endpoint.
+    instance = db_session.get(ProgramInstance, instance_id)
+    instance.status = ProgramInstanceStatus.completed.value
+    db_session.commit()
+
+    wrong_owner = client.get(url, headers=other["headers"])
+    assert wrong_owner.status_code == 404, wrong_owner.text
+
+    before = client.get(url, headers=user["headers"])
+    assert before.status_code == 200, before.text
+    assert before.json() == {"baseline": baseline, "final": None}
+
+    saved = client.post(url, json={"results": results}, headers=user["headers"])
+    assert saved.status_code == 201, saved.text
+    comparison = saved.json()
+    assert comparison["baseline"] == baseline
+    assert comparison["final"]["id"] != baseline["id"]
+    assert comparison["final"]["results"] == results
+
+    after = client.get(url, headers=user["headers"])
+    assert after.status_code == 200, after.text
+    assert after.json() == comparison
+
+    duplicate = client.post(url, json={"results": results}, headers=user["headers"])
+    assert duplicate.status_code == 409, duplicate.text
+    assert db_session.scalars(select(ProgramInstance.id)).all() == [instance_id]
+
+    latest = client.get(
+        "/api/program-baselines/latest",
+        params={"program": "bw"},
+        headers=user["headers"],
+    )
+    assert latest.status_code == 200, latest.text
+    assert latest.json() == baseline
 
 def test_schedule_is_private_to_each_user(client, make_user, exercises):
     owner = make_user(email="owner@example.com")

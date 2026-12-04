@@ -31,8 +31,10 @@ from app.core.security import create_access_token
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
-from app.models import User
+from app.models import Exercise, User
+from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.models.program_baseline import ProgramBaseline
+from app.services.program_targets import CATALOG_EXERCISE_IDS
 
 BW = [
     {"exercise_id": "push-up", "value": 20, "load_kg": None},
@@ -137,6 +139,10 @@ class BaselineAPIIntegrationTests(unittest.TestCase):
                 User(email="qa-owner@example.test", password_hash="unused"),
                 User(email="qa-other@example.test", password_hash="unused"),
             ])
+            db.add_all(
+                Exercise(id=exercise_id, name=f"Test {slug}")
+                for slug, exercise_id in CATALOG_EXERCISE_IDS.items()
+            )
             db.commit()
             self.owner_id = db.scalar(select(User.id).where(User.email == "qa-owner@example.test"))
             self.other_id = db.scalar(select(User.id).where(User.email == "qa-other@example.test"))
@@ -180,17 +186,28 @@ class BaselineAPIIntegrationTests(unittest.TestCase):
         self.assertEqual(r.status_code, 201, r.text)
         self.assertEqual(self.latest("ldw").json()["results"], LDW)
 
-    def test_reassessment_is_new_record_and_latest(self):
-        first = self.post(payload()).json()
-        second_data = [dict(x, value=x["value"] + 1) for x in BW]
-        second = self.post(payload(results=second_data)).json()
-        self.assertNotEqual(first["id"], second["id"])
-        self.assertNotEqual(first["attempt_id"], second["attempt_id"])
-        self.assertEqual(self.latest().json()["id"], second["id"])
-        with Session(self.engine) as db:
-            rows = db.scalars(select(ProgramBaseline).where(ProgramBaseline.user_id == self.owner_id)).all()
-            self.assertEqual(len(rows), 2)
+    def test_new_run_after_completion_has_its_own_latest_baseline(self):
+        first = self.post(payload())
+        self.assertEqual(first.status_code, 201, first.text)
+        first_record = first.json()
 
+        with Session(self.engine) as db:
+            instance = db.scalars(
+                select(ProgramInstance).where(
+                    ProgramInstance.source_baseline_id == first_record["id"]
+                )
+            ).one()
+            instance.status = ProgramInstanceStatus.completed.value
+            db.commit()
+
+        second_data = [dict(result, value=result["value"] + 1) for result in BW]
+        second = self.post(payload(results=second_data))
+        self.assertEqual(second.status_code, 201, second.text)
+        second_record = second.json()
+
+        self.assertNotEqual(first_record["id"], second_record["id"])
+        self.assertNotEqual(first_record["attempt_id"], second_record["attempt_id"])
+        self.assertEqual(self.latest().json(), second_record)
     def test_program_filter_keeps_assessments_separate(self):
         self.post(payload())
         self.assertIsNone(self.latest("ldw").json())
