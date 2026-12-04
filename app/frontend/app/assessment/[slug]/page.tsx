@@ -227,7 +227,7 @@ function AssessmentForm({
       setPrevious(record);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to save baseline."
+        err instanceof Error ? err.message : "Failed to save assessment."
       );
     } finally {
       setSaving(false);
@@ -350,11 +350,6 @@ function AssessmentForm({
                 );
               })}
             </div>
-
-            <p className={s.muted} style={{ marginTop: 24 }}>
-              Your baseline has been saved. Personalized sets and reps
-              will be connected in the next implementation section.
-            </p>
 
             <div className={s.actions}>
               <Link href={`/programs/${program.slug}`} className={s.btn}>
