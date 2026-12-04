@@ -15,7 +15,7 @@ to be changed later.
 No database writes occur in this module.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 
@@ -189,6 +189,31 @@ LOADED = ProgramDefinition(
                 "cable-fly",
             ),
         ),
+    ),
+)
+
+
+
+# The recorded variants reuse the existing four-week set and rep schemes.
+RECORDED_BODYWEIGHT = replace(
+    BODYWEIGHT,
+    days=(
+        ProgramDay('Upper Body', core('pull-up', 'incline-push-up')),
+        ProgramDay('Lower Body', core('demo-bodyweight-squat')),
+        ProgramDay('Upper Body', core('incline-push-up', 'pull-up')),
+        ProgramDay('Lower Body', core('demo-bodyweight-squat')),
+        ProgramDay('Full Body', core('pull-up', 'incline-push-up', 'demo-bodyweight-squat')),
+    ),
+)
+
+RECORDED_LOADED = replace(
+    LOADED,
+    days=(
+        ProgramDay('Upper Body Push', core('dumbbell-bench-press') + accessory('dumbbell-lateral-raise')),
+        ProgramDay('Lower Body', core('bulgarian-split-squat')),
+        ProgramDay('Upper Back', core('banded-scapular-retraction', 'banded-face-pull')),
+        ProgramDay('Lower Body', core('box-squat')),
+        ProgramDay('Upper Body', core('dumbbell-bench-press') + accessory('banded-face-pull', 'dumbbell-lateral-raise')),
     ),
 )
 

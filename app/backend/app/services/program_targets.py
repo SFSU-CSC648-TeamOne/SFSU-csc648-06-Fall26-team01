@@ -7,6 +7,17 @@ from app.services.program_definitions import ProgramDefinition
 
 # Program exercise slug -> database exercise id.
 CATALOG_EXERCISE_IDS: dict[str, int] = {
+    # Recorded demo variants seeded in migration 07.
+    "pull-up": 100001,
+    "incline-push-up": 100002,
+    "demo-bodyweight-squat": 100003,
+    "banded-scapular-retraction": 100004,
+    "dumbbell-bench-press": 100005,
+    "bulgarian-split-squat": 100006,
+    "dumbbell-lateral-raise": 100007,
+    "banded-face-pull": 100008,
+    "box-squat": 100009,
+
     # bodyweight (bw)
     "push-up": 930,
     "bodyweight-squat": 431,
@@ -34,6 +45,9 @@ CATALOG_EXERCISE_IDS: dict[str, int] = {
 # Related movements share a small adjustment (same table as the frontend).
 MOVEMENT_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
     "bw": {
+        "pull-up": ("pull-up",),
+        "incline-push-up": ("incline-push-up",),
+        "demo-bodyweight-squat": ("demo-bodyweight-squat",),
         "push-up": ("push-up", "pike-push-up", "bench-dip"),
         "bodyweight-squat": (
             "bodyweight-squat",
@@ -44,6 +58,9 @@ MOVEMENT_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
         "plank": ("plank",),
     },
     "ldw": {
+        "dumbbell-bench-press": ("dumbbell-bench-press", "dumbbell-lateral-raise"),
+        "bulgarian-split-squat": ("bulgarian-split-squat",),
+        "box-squat": ("box-squat",),
         "barbell-bench-press": (
             "barbell-bench-press",
             "dumbbell-shoulder-press",

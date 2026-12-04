@@ -19,7 +19,7 @@ router = APIRouter(
     tags=["program-baselines"],
 )
 
-TESTS = {
+LEGACY_TESTS = {
     "bw": [
         {
             "id": "push-up",
@@ -63,6 +63,20 @@ TESTS = {
 }
 
 
+RECORDED_TESTS = {
+    "bw": [
+        {"id": "pull-up", "name": "Pull-Up", "metric": "reps", "weighted": False},
+        {"id": "incline-push-up", "name": "Incline Push-Up", "metric": "reps", "weighted": False},
+        {"id": "demo-bodyweight-squat", "name": "Squat", "metric": "reps", "weighted": False},
+    ],
+    "ldw": [
+        {"id": "dumbbell-bench-press", "name": "Dumbbell Bench Press", "metric": "reps", "weighted": True},
+        {"id": "bulgarian-split-squat", "name": "Bulgarian Split Squat", "metric": "reps", "weighted": True},
+        {"id": "box-squat", "name": "Box Squat", "metric": "reps", "weighted": True},
+    ],
+}
+
+
 class TestOut(BaseModel):
     id: str
     name: str
@@ -94,10 +108,12 @@ class BaselineOut(BaseModel):
 class FinalAssessmentOut(BaseModel):
     baseline: BaselineOut
     final: BaselineOut | None
+    tests: list[TestOut]
+
 
 @router.get("/tests", response_model=list[TestOut])
 def get_tests(program: Literal["bw", "ldw"] = Query(...)):
-    return TESTS[program]
+    return RECORDED_TESTS[program]
 
 
 @router.get("/latest", response_model=Optional[BaselineOut])
@@ -122,11 +138,15 @@ def latest_baseline(
         .limit(1)
     )
 
-def _validate_results(program_slug: str, results: list[ResultIn]) -> None:
-    tests = TESTS.get(program_slug)
-    if tests is None:
-        raise ValidationFailed("Unsupported assessment program.")
+def _assessment_tests(program_slug: str, exercise_ids: set[str]) -> list[dict]:
+    current = RECORDED_TESTS[program_slug]
+    legacy = LEGACY_TESTS[program_slug]
+    if exercise_ids == {test["id"] for test in legacy}:
+        return legacy
+    return current
 
+
+def _validate_results(tests: list[dict], results: list[ResultIn]) -> None:
     expected = {test["id"]: test for test in tests}
     received = [result.exercise_id for result in results]
 
@@ -143,7 +163,10 @@ def _validate_results(program_slug: str, results: list[ResultIn]) -> None:
 
 @router.post("", response_model=BaselineOut, status_code=status.HTTP_201_CREATED)
 def create_baseline(body: BaselineIn, user: CurrentUser, db: DbSession):
-    _validate_results(body.program_slug, body.results)
+    tests = _assessment_tests(
+        body.program_slug, {result.exercise_id for result in body.results}
+    )
+    _validate_results(tests, body.results)
     user_id = user.id
 
     try:
@@ -217,7 +240,10 @@ def get_final_assessment(
     db: DbSession,
 ):
     instance, baseline = _assessment_enrollment(db, user, program_instance_id)
-    return {"baseline": baseline, "final": instance.final_baseline}
+    tests = _assessment_tests(
+        instance.program_slug, {row["exercise_id"] for row in baseline.results}
+    )
+    return {"baseline": baseline, "final": instance.final_baseline, "tests": tests}
 
 
 @router.post(
@@ -238,7 +264,10 @@ def save_final_assessment(
         if instance.final_baseline_id is not None:
             raise ConflictError("A final assessment is already saved for this enrollment.")
 
-        _validate_results(instance.program_slug, body.results)
+        tests = _assessment_tests(
+            instance.program_slug, {row["exercise_id"] for row in baseline.results}
+        )
+        _validate_results(tests, body.results)
         final = ProgramBaseline(
             user_id=user.id,
             program_slug=instance.program_slug,
@@ -252,4 +281,4 @@ def save_final_assessment(
         db.rollback()
         raise
 
-    return {"baseline": baseline, "final": final}
+    return {"baseline": baseline, "final": final, "tests": tests}

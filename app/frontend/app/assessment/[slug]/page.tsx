@@ -32,6 +32,7 @@ type Baseline = {
 };
 
 type AssessmentComparison = {
+  tests: Test[];
   baseline: Baseline;
   final: Baseline | null;
 };
@@ -109,10 +110,10 @@ function AssessmentForm({
       ? api<AssessmentComparison>(finalPath)
       : api<Baseline | null>(
           `/program-baselines/latest?program=${slug}`,
-        ).then((baseline) => ({ baseline, final: null }));
+        ).then((baseline) => ({ baseline, final: null, tests: [] }));
 
     Promise.all([
-      api<Test[]>(`/program-baselines/tests?program=${slug}`),
+      finalPath ? Promise.resolve(null) : api<Test[]>(`/program-baselines/tests?program=${slug}`),
       loadAssessment,
     ])
       .then(([testList, assessment]) => {
@@ -121,7 +122,7 @@ function AssessmentForm({
           throw new Error("This enrollment belongs to a different program.");
         }
 
-        setTests(testList);
+        setTests(testList ?? assessment.tests);
         setPrevious(assessment.baseline);
         setSaved(assessment.final);
       })

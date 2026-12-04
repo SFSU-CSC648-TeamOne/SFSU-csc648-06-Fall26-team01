@@ -61,7 +61,7 @@ class BaselineUnitTests(unittest.TestCase):
 
     def test_catalog_definitions_match_expected_programs(self):
         self.assertEqual([x["id"] for x in get_tests("bw")],
-                         ["push-up", "bodyweight-squat", "plank"])
+                         ["pull-up", "incline-push-up", "demo-bodyweight-squat"])
         self.assertTrue(all(x["weighted"] for x in get_tests("ldw")))
 
     def test_missing_required_exercise_rejected_without_write(self):

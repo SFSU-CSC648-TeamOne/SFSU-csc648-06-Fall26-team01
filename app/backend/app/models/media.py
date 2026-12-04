@@ -15,6 +15,7 @@ class ExerciseModel(Base):
     )
     model_url: Mapped[str] = mapped_column(String(500))
     video_url: Mapped[Optional[str]] = mapped_column(String(500))
+    animation_url: Mapped[Optional[str]] = mapped_column(String(500))
     animation_name: Mapped[Optional[str]] = mapped_column(
         String(100)
     )  # clip inside the .glb

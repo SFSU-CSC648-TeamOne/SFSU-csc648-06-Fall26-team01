@@ -7,6 +7,8 @@ from app.models.program_baseline import ProgramBaseline
 from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.models.prescription import WorkoutPrescription
 from app.services.program_definitions import (
+    RECORDED_BODYWEIGHT,
+    RECORDED_LOADED,
     get_program_definition,
     required_exercise_slugs,
 )
@@ -26,6 +28,12 @@ def enroll_from_baseline(
     
     # Replace the user's active enrollment for this program.
     program = get_program_definition(baseline.program_slug)
+
+    assessed_slugs = {row["exercise_id"] for row in baseline.results}
+    if baseline.program_slug == "bw" and "pull-up" in assessed_slugs:
+        program = RECORDED_BODYWEIGHT
+    elif baseline.program_slug == "ldw" and "dumbbell-bench-press" in assessed_slugs:
+        program = RECORDED_LOADED
 
     if program is None:
         raise ValidationFailed(f"Unsupported program: {baseline.program_slug}")
@@ -68,6 +76,7 @@ def enroll_from_baseline(
     workouts = resolve_program_template(
         db,
         program_slug=program.slug,
+        program_definition=program,
         exercise_ids=exercise_ids,
         phases=phases,
         targets=targets,

@@ -1,6 +1,6 @@
 
 // Program data for the BW and LDW programs.
-// Each program = a pool of 10 exercises, combined into 5 workout days per week, for 4 weeks.
+// Each program has five workout days per week for four weeks.
 // Days 6 and 7 of every week are rest days (28 calendar days, 20 workout days).
 
 export type Role = "core" | "accessory";
@@ -25,6 +25,17 @@ export type DayTemplate = {
 
 // WGER exercise IDs
 export const CATALOG_IDS: Record<string, number> = {
+  // Recorded demo variants seeded in migration 07.
+  "pull-up": 100001,
+  "incline-push-up": 100002,
+  "demo-bodyweight-squat": 100003,
+  "banded-scapular-retraction": 100004,
+  "dumbbell-bench-press": 100005,
+  "bulgarian-split-squat": 100006,
+  "dumbbell-lateral-raise": 100007,
+  "banded-face-pull": 100008,
+  "box-squat": 100009,
+
   // Bodyweight
   "push-up": 930,
   "bodyweight-squat": 431,
@@ -61,6 +72,7 @@ export const DUMMY_MODELS: Record<string, { url: string; clip: string }> = {
 
 export type Program = {
   slug: "bw" | "ldw";
+  recordedAssessmentAnchor?: string;
   name: string;
   fullName: string;
   tagline: string;
@@ -377,7 +389,82 @@ const LDW: Program = {
   ],
 };
 
-export const PROGRAMS: Program[] = [BW, LDW];
+const RECORDED_BW: Program = {
+  ...BW,
+  recordedAssessmentAnchor: "pull-up",
+  tagline: "Bodyweight training with a pull-up bar and bench.",
+  description: "Four weeks of training with demonstrations for every programmed exercise.",
+  equipment: ["Pull-up bar", "Bench or raised surface"],
+  exercises: [
+    { id: "pull-up", name: "Pull-Up", muscle: "Back", equipment: "Pull-up bar", baseMinutes: 5 },
+    { id: "incline-push-up", name: "Incline Push-Up", muscle: "Chest", equipment: "Bench or raised surface", baseMinutes: 5 },
+    { id: "demo-bodyweight-squat", name: "Squat", muscle: "Legs", equipment: "Bodyweight", baseMinutes: 5 },
+  ],
+  days: [
+    { title: "Upper Body", focus: "Upper Body", items: [
+      { exerciseId: "pull-up", role: "core" },
+      { exerciseId: "incline-push-up", role: "core" },
+    ] },
+    { title: "Lower Body", focus: "Lower Body", items: [
+      { exerciseId: "demo-bodyweight-squat", role: "core" },
+    ] },
+    { title: "Upper Body", focus: "Upper Body", items: [
+      { exerciseId: "incline-push-up", role: "core" },
+      { exerciseId: "pull-up", role: "core" },
+    ] },
+    { title: "Lower Body", focus: "Lower Body", items: [
+      { exerciseId: "demo-bodyweight-squat", role: "core" },
+    ] },
+    { title: "Full Body", focus: "Full Body", items: [
+      { exerciseId: "pull-up", role: "core" },
+      { exerciseId: "incline-push-up", role: "core" },
+      { exerciseId: "demo-bodyweight-squat", role: "core" },
+    ] },
+  ],
+};
+
+const RECORDED_LDW: Program = {
+  ...LDW,
+  recordedAssessmentAnchor: "dumbbell-bench-press",
+  tagline: "Train with dumbbells, bands, and a squat box.",
+  description: "Four weeks of training with demonstrations for every programmed exercise.",
+  equipment: ["Dumbbells", "Resistance band", "Bench", "Squat box and weights"],
+  exercises: [
+    { id: "banded-scapular-retraction", name: "Banded Scapular Retraction", muscle: "Upper back", equipment: "Resistance band", baseMinutes: 4 },
+    { id: "dumbbell-bench-press", name: "Dumbbell Bench Press", muscle: "Chest", equipment: "Dumbbells and bench", baseMinutes: 6 },
+    { id: "bulgarian-split-squat", name: "Bulgarian Split Squat", muscle: "Legs", equipment: "Dumbbells and bench", baseMinutes: 6 },
+    { id: "dumbbell-lateral-raise", name: "Dumbbell Lateral Raise", muscle: "Shoulders", equipment: "Dumbbells", baseMinutes: 4 },
+    { id: "banded-face-pull", name: "Banded Face Pull", muscle: "Upper back", equipment: "Resistance band", baseMinutes: 4 },
+    { id: "box-squat", name: "Box Squat", muscle: "Legs", equipment: "Weights and box", baseMinutes: 6 },
+  ],
+  days: [
+    { title: "Upper Body Push", focus: "Upper Body Push", items: [
+      { exerciseId: "dumbbell-bench-press", role: "core" },
+      { exerciseId: "dumbbell-lateral-raise", role: "accessory" },
+    ] },
+    { title: "Lower Body", focus: "Lower Body", items: [
+      { exerciseId: "bulgarian-split-squat", role: "core" },
+    ] },
+    { title: "Upper Back", focus: "Upper Back", items: [
+      { exerciseId: "banded-scapular-retraction", role: "core" },
+      { exerciseId: "banded-face-pull", role: "core" },
+    ] },
+    { title: "Lower Body", focus: "Lower Body", items: [
+      { exerciseId: "box-squat", role: "core" },
+    ] },
+    { title: "Upper Body", focus: "Upper Body", items: [
+      { exerciseId: "dumbbell-bench-press", role: "core" },
+      { exerciseId: "banded-face-pull", role: "accessory" },
+      { exerciseId: "dumbbell-lateral-raise", role: "accessory" },
+    ] },
+  ],
+};
+
+export const PROGRAMS: Program[] = [RECORDED_BW, RECORDED_LDW];
+
+export function legacyProgram(slug: Program["slug"]): Program {
+  return slug === "bw" ? BW : LDW;
+}
 
 export function getProgram(slug: string): Program | undefined {
   return PROGRAMS.find((p) => p.slug === slug);

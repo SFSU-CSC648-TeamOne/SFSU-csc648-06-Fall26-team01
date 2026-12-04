@@ -29,8 +29,11 @@ jest.mock("next/link", () => {
 });
 
 jest.mock("next/dynamic", () => () => {
-  return function MockDynamic() {
-    return null;
+  return function MockDynamic(props: {
+    url: string;
+    animation?: { url: string; clip?: string };
+  }) {
+    return <div data-testid="scan-viewer" data-url={props.url} data-animation={props.animation?.url} />;
   };
 });
 
@@ -85,7 +88,7 @@ const mockPrescription = useProgramPrescription as jest.Mock;
 
 const mockPush = jest.fn();
 
-function setup(options?: { failSave?: boolean }) {
+function setup(options?: { failSave?: boolean; spatialDemo?: boolean }) {
   mockAuth.mockReturnValue({
     user: { id: 7 },
     loading: false,
@@ -144,11 +147,16 @@ function setup(options?: { failSave?: boolean }) {
     }
 
     if (path === "/exercises/55/model") {
-      return Promise.resolve({});
+      return Promise.resolve(options?.spatialDemo
+        ? { model_url: "/gym.glb", animation_url: "/motion.glb?version=1", animation_name: "exercise" }
+        : {});
     }
 
     if (path === "/exercises/55/scans") {
-      return Promise.resolve([]);
+      return Promise.resolve(options?.spatialDemo ? [
+        { position: 2, label: "Finish", model_url: "/finish.glb" },
+        { position: 1, label: "Start", model_url: "/start.glb" },
+      ] : []);
     }
 
     if (path === "/exercises/101") {
@@ -196,6 +204,18 @@ describe("Exercise Workout", () => {
   afterEach(() => {
     cleanup();
     jest.useRealTimers();
+  });
+
+  test("renders one animated room above two independent static scans", async () => {
+    setup({ spatialDemo: true });
+
+    const windows = await screen.findAllByTestId("scan-viewer");
+    expect(windows.map((window) => window.getAttribute("data-url"))).toEqual([
+      "/gym.glb", "/start.glb", "/finish.glb",
+    ]);
+    expect(windows[0]).toHaveAttribute("data-animation", "/motion.glb?version=1");
+    expect(windows[1]).not.toHaveAttribute("data-animation");
+    expect(windows[2]).not.toHaveAttribute("data-animation");
   });
 
   test("displays exercise information", async () => {

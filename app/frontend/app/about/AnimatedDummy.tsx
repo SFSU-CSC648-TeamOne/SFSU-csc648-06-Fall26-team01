@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useGLTF, useAnimations } from "@react-three/drei";
-import { Box3, Group, Vector3 } from "three";
+import { Box3, Group, LoopRepeat, Vector3 } from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 // data value set up
@@ -52,11 +52,10 @@ export default function AnimationDummy({
 
   // starting the animation (video starts by default)
   useEffect(() => {
-    console.log(`Dummy animations: ${names.length}`, names);
     const action = actions[animationName ?? names[0]];
 
     if (!action) return;
-    action.reset().play();
+    action.reset().setLoop(LoopRepeat, Infinity).play();
     return () => {
       action.stop();
     };

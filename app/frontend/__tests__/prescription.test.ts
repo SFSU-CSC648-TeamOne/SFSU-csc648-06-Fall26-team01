@@ -1,8 +1,8 @@
 import { applyPlannedTargets, findPlannedSets } from "../app/programs/prescription";
-import { buildSchedule, CATALOG_IDS, getProgram } from "../app/programs/programsData";
+import { buildSchedule, CATALOG_IDS, legacyProgram } from "../app/programs/programsData";
 import type { PlannedDay } from "../app/programs/prescription";
 
-const program = getProgram("bw")!;
+const program = legacyProgram("bw");
 const days = buildSchedule(program);
 
 function plan(overrides: Partial<Record<number, number[]>> = {}): PlannedDay[] {

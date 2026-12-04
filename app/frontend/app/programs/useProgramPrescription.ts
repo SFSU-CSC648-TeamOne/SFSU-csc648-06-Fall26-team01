@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 
 import { api } from "../../lib/auth";
-import type { Program, ScheduledDay } from "./programsData";
+import { buildSchedule, legacyProgram, type Program, type ScheduledDay } from "./programsData";
 import {
   applyPlannedTargets,
   personalizeSchedule,
@@ -117,15 +117,15 @@ export function useProgramPrescription(
     };
   }, [program.slug, userId, authLoading, refreshVersion]);
 
-  const days = useMemo(
-    () => 
-      applyPlannedTargets(
-        personalizeSchedule(program, templateDays, baseline),
-        schedule,
-      ),
-        [program, templateDays, baseline, schedule],
-    );
-    const programInstanceId = schedule[0]?.program_instance_id ?? null;
+  const days = useMemo(() => {
+    const useLegacy = schedule.length > 0 && baseline && program.recordedAssessmentAnchor &&
+      !baseline.results.some((row) => row.exercise_id === program.recordedAssessmentAnchor);
+    const selected = useLegacy ? legacyProgram(program.slug) : program;
+    const templates = useLegacy ? buildSchedule(selected) : templateDays;
+    return applyPlannedTargets(personalizeSchedule(selected, templates, baseline), schedule);
+  }, [program, templateDays, baseline, schedule]);
+
+  const programInstanceId = schedule[0]?.program_instance_id ?? null;
 
   return { days, baseline, schedule, programInstanceId, completedPrescriptionIds, completionError, refreshError, loading, error, refresh };
 }

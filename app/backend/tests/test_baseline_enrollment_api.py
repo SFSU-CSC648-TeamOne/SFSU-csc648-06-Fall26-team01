@@ -167,7 +167,11 @@ def test_final_assessment_belongs_to_the_completed_enrollment(
 
     before = client.get(url, headers=user["headers"])
     assert before.status_code == 200, before.text
-    assert before.json() == {"baseline": baseline, "final": None}
+    assert before.json()["baseline"] == baseline
+    assert before.json()["final"] is None
+    assert [test["id"] for test in before.json()["tests"]] == [
+        result["exercise_id"] for result in BW_RESULTS
+    ]
 
     saved = client.post(url, json={"results": results}, headers=user["headers"])
     assert saved.status_code == 201, saved.text
@@ -254,3 +258,36 @@ def test_planned_prescriptions_include_the_program_instance(
     instance_ids = {item["program_instance_id"] for item in items}
     assert len(instance_ids) == 1
     assert None not in instance_ids
+
+
+@pytest.mark.parametrize(
+    "program, assessed, scheduled",
+    [
+        ("bw", ("pull-up", "incline-push-up", "demo-bodyweight-squat"), ()),
+        (
+            "ldw",
+            ("dumbbell-bench-press", "bulgarian-split-squat", "box-squat"),
+            ("banded-scapular-retraction", "dumbbell-lateral-raise", "banded-face-pull"),
+        ),
+    ],
+)
+def test_recorded_program_assessments_enroll_the_matching_exercises(
+    client, make_user, exercises, program, assessed, scheduled
+):
+    user = make_user()
+    tests = client.get("/api/program-baselines/tests", params={"program": program})
+    assert tests.status_code == 200, tests.text
+    assert tuple(test["id"] for test in tests.json()) == assessed
+    results = [
+        {"exercise_id": test["id"], "value": 12, "load_kg": 20 if test["weighted"] else None}
+        for test in tests.json()
+    ]
+
+    baseline = post_baseline(client, user, program, results)
+    assert baseline.status_code == 201, baseline.text
+
+    schedule = get_schedule(client, user, program)
+    assert len(schedule) == 20
+    assert {item["exercise_id"] for day in schedule for item in day["sets"]} == {
+        CATALOG_EXERCISE_IDS[slug] for slug in (*assessed, *scheduled)
+    }

@@ -1,0 +1,128 @@
+{
+  "pull-up": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/pull-up/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/pull-up/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/pull-up/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "incline-push-up": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/incline-push-up/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/incline-push-up/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/incline-push-up/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "demo-bodyweight-squat": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/demo-bodyweight-squat/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/demo-bodyweight-squat/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/demo-bodyweight-squat/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "banded-scapular-retraction": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/banded-scapular-retraction/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/banded-scapular-retraction/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/banded-scapular-retraction/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "dumbbell-bench-press": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/DB_shoulderpress.glb",
+    "scans": [
+      {
+        "url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/D%20Benchpress-1.spz",
+        "label": "View 1"
+      },
+      {
+        "url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/DB%20bench%20press-2.spz",
+        "label": "View 2"
+      }
+    ]
+  },
+  "bulgarian-split-squat": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/bulgarian-split-squat/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/bulgarian-split-squat/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/bulgarian-split-squat/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "dumbbell-lateral-raise": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/dumbbell-lateral-raise/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/dumbbell-lateral-raise/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/dumbbell-lateral-raise/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "banded-face-pull": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/banded-face-pull/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/banded-face-pull/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/banded-face-pull/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  },
+  "box-squat": {
+    "room_url": "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/Scaniverse%202026-10-15%20121405.glb",
+    "animation_url": "https://project-ref.example.com/storage/v1/object/public/demos/box-squat/motion.glb",
+    "scans": [
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/box-squat/view-1.glb",
+        "label": "View 1"
+      },
+      {
+        "url": "https://project-ref.example.com/storage/v1/object/public/demos/box-squat/view-2.glb",
+        "label": "View 2"
+      }
+    ]
+  }
+}

@@ -59,6 +59,7 @@ def resolve_program_template(
     exercise_ids: dict[str, int],
     phases: PhaseMap,
     targets: dict[TargetKey, ExerciseTarget],
+    program_definition: ProgramDefinition | None = None,
 ) -> tuple[EnrollmentWorkout, ...]:
     """Build a validated, read-only enrollment schedule.
 
@@ -69,9 +70,9 @@ def resolve_program_template(
     Returns a complete schedule for create_program_enrollment().
     """
 
-    program = get_program_definition(program_slug)
+    program = program_definition or get_program_definition(program_slug)
 
-    if program is None:
+    if program is None or program.slug != program_slug:
         raise ValidationFailed(f"Unsupported program: {program_slug}")
 
     return _resolve(

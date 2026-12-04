@@ -43,7 +43,12 @@ type Scan = {
   model_url?: string | null;
 };
 
-type Model = { video_url?: string | null };
+type Model = {
+  model_url?: string | null;
+  video_url?: string | null;
+  animation_url?: string | null;
+  animation_name?: string | null;
+};
 
 type Detail = {
   description?: string | null;
@@ -112,9 +117,12 @@ export default function ExerciseWorkout({
   const index = list.findIndex((e) => e.key === exKey);
   const item = list[index];
   const dummy = item ? DUMMY_MODELS[item.exercise.id] : undefined;
+  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
+  const recordedExercise = program.recordedAssessmentAnchor &&
+    program.exercises.some((exercise) => exercise.id === item?.exercise.id);
 
   // ---- media from the backend ----
-  const [video, setVideo] = useState<string | null>(null);
+  const [model, setModel] = useState<Model | null>(null);
   const [scans, setScans] = useState<Scan[]>([]);
 
   type RecordedSet = {
@@ -144,26 +152,28 @@ export default function ExerciseWorkout({
 
     let live = true;
 
-    setVideo(fallbackVideo);
+    setModel(null);
     setScans([]);
     setMediaLoading(true);
 
     (async () => {
       try {
-        const page = await api<{ items: Found[] }>(
-          `/exercises?q=${encodeURIComponent(name)}&limit=50`,
-        );
-
-        const hit = page.items.find((x) => norm(x.name) === norm(name));
-        if (!hit) return;
+        let mediaId = recordedExercise ? catalogId : undefined;
+        if (mediaId === undefined) {
+          const page = await api<{ items: Found[] }>(
+            `/exercises?q=${encodeURIComponent(name)}&limit=50`,
+          );
+          mediaId = page.items.find((exercise) => norm(exercise.name) === norm(name))?.id;
+        }
+        if (mediaId === undefined) return;
 
         const [m, sc] = await Promise.all([
-          api<Model>(`/exercises/${hit.id}/model`).catch(() => ({}) as Model),
-          api<Scan[]>(`/exercises/${hit.id}/scans`).catch(() => [] as Scan[]),
+          api<Model>(`/exercises/${mediaId}/model`).catch((): Model => ({})),
+          api<Scan[]>(`/exercises/${mediaId}/scans`).catch((): Scan[] => []),
         ]);
 
         if (live) {
-          setVideo(m.video_url ?? fallbackVideo);
+          setModel(m);
           setScans([...sc].sort((a, b) => a.position - b.position));
         }
       } catch {
@@ -176,15 +186,22 @@ export default function ExerciseWorkout({
     return () => {
       live = false;
     };
-  }, [name, fallbackVideo]);
+  }, [name, catalogId, recordedExercise]);
+
+  const spatialDemo = model?.model_url && model.animation_url
+    ? {
+        room: model.model_url,
+        animation: { url: model.animation_url, clip: model.animation_name ?? undefined },
+      }
+    : null;
+  const video = model?.video_url ?? fallbackVideo;
 
   // WGER exercise details.
-  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
   const [detail, setDetail] = useState<Detail | null>(null);
 
   useEffect(() => {
     setDetail(null);
-    if (!catalogId) return;
+    if (!catalogId || recordedExercise) return;
 
     let live = true;
 
@@ -197,7 +214,7 @@ export default function ExerciseWorkout({
     return () => {
       live = false;
     };
-  }, [catalogId]);
+  }, [catalogId, recordedExercise]);
 
   // ---- big timer ----
   const [elapsed, setElapsed] = useState(0);
@@ -519,9 +536,11 @@ export default function ExerciseWorkout({
               <div className={s.cardTop}>
                 <span>3D VIDEO</span>
                 <span>
-                  {video
-                    ? "PLAYING IN GYM SCAN"
-                    : dummy
+                  {spatialDemo
+                    ? "3D DEMO · DRAG TO ROTATE"
+                    : video
+                      ? "VIDEO"
+                      : dummy
                       ? "3D DEMO · DRAG TO ROTATE"
                       : mediaLoading
                         ? "LOADING"
@@ -529,7 +548,9 @@ export default function ExerciseWorkout({
                 </span>
               </div>
 
-              {video ? (
+              {spatialDemo ? (
+                <ScanViewer url={spatialDemo.room} animation={spatialDemo.animation} />
+              ) : video ? (
                 <video
                   className={s.video}
                   src={video}
@@ -548,51 +569,12 @@ export default function ExerciseWorkout({
                 </div>
               )}
 
-              {dummy && !video && (
+              {(spatialDemo || (dummy && !video)) && (
                 <div className={s.cap}>
                   <small>3D motion by KinemIQ</small>
                 </div>
               )}
             </section>
-
-            {detail && (
-              <section className={s.card} aria-label="Exercise details">
-                <div className={s.cardTop}>
-                  <span>HOW TO</span>
-                  <span>FROM WGER</span>
-                </div>
-
-                <div className={s.cap}>
-                  {usable(detail.description) && (
-                    <small>{detail.description}</small>
-                  )}
-
-                  {!!detail.primary_muscles?.length && (
-                    <small>
-                      <b>Primary:</b> {detail.primary_muscles.join(", ")}
-                    </small>
-                  )}
-
-                  {!!detail.secondary_muscles?.length && (
-                    <small>
-                      <b>Secondary:</b>{" "}
-                      {detail.secondary_muscles.join(", ")}
-                    </small>
-                  )}
-
-                  {!!detail.equipment?.length && (
-                    <small>
-                      <b>Equipment:</b> {detail.equipment.join(", ")}
-                    </small>
-                  )}
-
-                  <small>
-                    Source: wger.de · {detail.license_name ?? "CC-BY-SA"} ·{" "}
-                    {detail.license_author ?? "wger.de contributors"}
-                  </small>
-                </div>
-              </section>
-            )}
 
             <section aria-label="Niantic 3D posture scans">
               <h2 className={s.h2}>Niantic 3D posture scans</h2>
@@ -631,6 +613,45 @@ export default function ExerciseWorkout({
                 })}
               </div>
             </section>
+
+            {detail && !recordedExercise && (
+              <section className={s.card} aria-label="Exercise details">
+                <div className={s.cardTop}>
+                  <span>HOW TO</span>
+                  <span>FROM WGER</span>
+                </div>
+
+                <div className={s.cap}>
+                  {usable(detail.description) && (
+                    <small>{detail.description}</small>
+                  )}
+
+                  {!!detail.primary_muscles?.length && (
+                    <small>
+                      <b>Primary:</b> {detail.primary_muscles.join(", ")}
+                    </small>
+                  )}
+
+                  {!!detail.secondary_muscles?.length && (
+                    <small>
+                      <b>Secondary:</b>{" "}
+                      {detail.secondary_muscles.join(", ")}
+                    </small>
+                  )}
+
+                  {!!detail.equipment?.length && (
+                    <small>
+                      <b>Equipment:</b> {detail.equipment.join(", ")}
+                    </small>
+                  )}
+
+                  <small>
+                    Source: wger.de · {detail.license_name ?? "CC-BY-SA"} ·{" "}
+                    {detail.license_author ?? "wger.de contributors"}
+                  </small>
+                </div>
+              </section>
+            )}
           </div>
 
           {/* RIGHT: timer and rep counter */}
