@@ -37,6 +37,13 @@ def program_summary(
 ):
     return service.program_summary(db, user, program)
 
+@router.get("/program-completion", response_model=list[int])
+def program_completion(
+    program_instance_id: Annotated[int, Query(gt=0)],
+    user: CurrentUser,
+    db: DbSession,
+):
+    return service.completed_prescription_ids(db, user, program_instance_id)
 
 @router.get("/{record_id}", response_model=WorkoutRecordOut)
 def workout_record(record_id: int, user: CurrentUser, db: DbSession):

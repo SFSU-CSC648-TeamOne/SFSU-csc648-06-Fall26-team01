@@ -7,10 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import Navbar from "../../../../../components/Navbar";
 import { api, useAuth } from "../../../../../lib/auth";
-import {
-  readProgress,
-  writeLast,
-  writeProgress,
+import { writeLast,
 } from "../../../../../lib/programProgress";
 import {
   buildSchedule,
@@ -79,7 +76,6 @@ export default function ExerciseWorkout({
 }) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const uid = user?.id ?? "guest";
   const program = getProgram(slug)!;
 
   // Retrieve the user's existing enrollment ID.
@@ -337,16 +333,8 @@ export default function ExerciseWorkout({
         }),
       });
 
-      // Update local progress only after the backend confirms the save.
-      if (!authLoading) {
-        const st = readProgress(uid, slug);
-
-        writeProgress(uid, slug, {
-          ...st,
-          checked: { ...st.checked, [item.key]: true },
-        });
-
-        writeLast(uid, {
+      if (user) {
+        writeLast(user.id, {
           slug,
           day: day.number,
           view: "daily",

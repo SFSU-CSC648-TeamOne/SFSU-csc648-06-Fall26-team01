@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 
 import { api } from "../../lib/auth";
 import type { Program, ScheduledDay } from "./programsData";
@@ -18,32 +18,49 @@ export function useProgramPrescription(
 ) {
   const [baseline, setBaseline] = useState<ProgramBaseline | null>(null);
   const [schedule, setSchedule] = useState<PlannedDay[]>([]);
+  const [completedPrescriptionIds, setCompletedPrescriptionIds] = useState<number[]>([]);
+  const [completionError, setCompletionError] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
+  const loadedPlanKey = useRef<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const refresh = useCallback(() => setRefreshVersion((v) => v + 1), []);
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading) {
+      loadedPlanKey.current = null;
+     return;
+    }
 
     if (userId === null) {
+      loadedPlanKey.current = null;
+      setRefreshError("");
       setBaseline(null);
       setSchedule([]);
+      // clear stale completion when user signs out or reloads
+      setCompletedPrescriptionIds([]);
+      setCompletionError("");
       setLoading(false);
       setError("You must be logged in to see your assessment and targets.");
       return;
     }
 
     let active = true;
+    const planKey = `${userId}:${program.slug}`;
+    const refreshingLoadedPlan = loadedPlanKey.current === planKey;
 
-    setLoading(true);
-    setError("");
-    setBaseline(null);
-    setSchedule([]);
-
-    // The stored plan is optional: if it cannot be loaded, the targets
-    // calculated from the baseline are used and workouts still save.
+    setRefreshError("");
+    if (!refreshingLoadedPlan) {
+      loadedPlanKey.current = null;
+      setLoading(true);
+      setError("");
+      setBaseline(null);
+      setSchedule([]);
+      setCompletedPrescriptionIds([]);
+      setCompletionError("");
+    }
 
     Promise.all([
       api<ProgramBaseline | null>(
@@ -52,18 +69,42 @@ export function useProgramPrescription(
       api<PlannedDay[]>(`/adaptations/planned-schedule?program=${program.slug}`
       ),
     ])
-      .then(([record, planned]) => {
+      .then(async ([record, planned]) => {
         if (!active) return;
+
+        const instanceId = planned[0]?.program_instance_id;
+        let completed: number[] = [];
+        let progressError = "";
+
+        if (instanceId != null) {
+          try {
+            completed = await api<number[]>(
+              `/workout-records/program-completion?program_instance_id=${instanceId}`,
+            );
+          } catch (err) {
+            progressError =
+              err instanceof Error ? err.message : "Could not load workout completion.";
+          }
+        }
+
+        if (!active) return; // Protects against old request 
+                // updating page after user switches programs.
         setBaseline(record);
         setSchedule(planned);
+        loadedPlanKey.current = planKey;
+        setCompletedPrescriptionIds(completed);
+        setCompletionError(progressError);
       })
       .catch((err) => {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load your program schedule.",
-          );
+        if (!active) return;
+
+        const message =
+          err instanceof Error ? err.message : "Could not load your program schedule.";
+
+        if (refreshingLoadedPlan) {
+          setRefreshError(message);
+        } else {
+          setError(message);
         }
       })
       .finally(() => {
@@ -83,5 +124,5 @@ export function useProgramPrescription(
     );
     const programInstanceId = schedule[0]?.program_instance_id ?? null;
 
-  return { days, baseline, schedule, programInstanceId, loading, error, refresh };
+  return { days, baseline, schedule, programInstanceId, completedPrescriptionIds, completionError, refreshError, loading, error, refresh };
 }

@@ -2,31 +2,16 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import Navbar from "../../../../components/Navbar";
 import { useAuth } from "../../../../lib/auth";
-import { readProgress, TOTAL_DAYS } from "../../../../lib/programProgress";
-import { getProgram, buildSchedule } from "../../programsData";
+import { useProgramPrescription } from "../../useProgramPrescription";
+import { getProgram, buildSchedule, Program } from "../../programsData";
 import styles from "../../programs.module.css";
 
 export default function ProgramSummaryPage() {
-  const params = useParams<{ slug: string }>();
-  const slug = params.slug;
-  const { user, loading } = useAuth();
-
+  const { slug } = useParams<{ slug: string }>();
   const program = getProgram(slug);
-  const days = program ? buildSchedule(program) : [];
-
-  const [done, setDone] = useState<Record<number, string>>({});
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    if (loading) return;
-
-    const progress = readProgress(user?.id ?? "guest", slug);
-    setDone(progress.done);
-    setLoaded(true);
-  }, [loading, user?.id, slug]);
 
   if (!program) {
     return (
@@ -37,7 +22,24 @@ export default function ProgramSummaryPage() {
     );
   }
 
-  if (loading || !loaded) {
+  return <ProgramSummary program={program} />;
+}
+
+function ProgramSummary({ program }: { program: Program }) {
+  const slug = program.slug;
+  const { user, loading: authLoading } = useAuth();
+  const templateDays = useMemo(() => buildSchedule(program), [program]);
+  const {
+    days,
+    programInstanceId,
+    completedPrescriptionIds,
+    completionError,
+    loading,
+    error,
+    refresh,
+  } = useProgramPrescription(program, templateDays, user?.id ?? null, authLoading);
+
+  if (authLoading || loading) {
     return (
       <main className={styles.page}>
         <Navbar />
@@ -46,9 +48,42 @@ export default function ProgramSummaryPage() {
     );
   }
 
-  const workoutDays = days.filter((day) => !day.rest);
-  const completedDays = workoutDays.filter((day) => !!done[day.number]);
-  const percent = Math.round((completedDays.length / TOTAL_DAYS) * 100);
+  if (user && (error || completionError)) {
+    return (
+      <main className={styles.page}>
+        <Navbar />
+        <p className={styles.banner} role="alert">{error || completionError}</p>
+        <button type="button" className={styles.btnPrimary} onClick={refresh}>
+          Retry
+        </button>
+      </main>
+    );
+  }
+
+  if (programInstanceId === null) {
+    return (
+      <main className={styles.page}>
+        <Navbar />
+        <p className={styles.banner}>No active training plan to summarize.</p>
+        <Link href={`/programs/${slug}`} className={styles.back}>
+          ← Back to Program
+        </Link>
+      </main>
+    );
+  }
+
+  const completedIds = new Set(completedPrescriptionIds);
+  const workoutDays = days.flatMap((day) =>
+    day.rest || !day.prescription
+      ? []
+      : [{ ...day, completed: completedIds.has(day.prescription.id) }],
+  );
+  const completedCount = workoutDays.filter((day) => day.completed).length;
+  const totalWorkouts = workoutDays.length;
+  const isComplete = totalWorkouts > 0 && completedCount === totalWorkouts;
+  const percent = totalWorkouts > 0
+    ? Math.floor((completedCount / totalWorkouts) * 100)
+    : 0;
 
   return (
     <>
@@ -64,7 +99,7 @@ export default function ProgramSummaryPage() {
 
           <h1 className={styles.h1}>
             {program.name}{" "}
-            <span>{percent === 100 ? "Complete." : "Summary."}</span>
+            <span>{isComplete ? "Complete." : "Summary."}</span>
           </h1>
 
           <div
@@ -76,7 +111,7 @@ export default function ProgramSummaryPage() {
             }}
           >
             <h2>
-              {completedDays.length} / {TOTAL_DAYS} workout days completed
+              {completedCount} / {totalWorkouts} workout days completed
             </h2>
 
             <div
@@ -100,7 +135,7 @@ export default function ProgramSummaryPage() {
 
             <p style={{ marginTop: 12 }}>{percent}% complete</p>
 
-            {percent === 100 && (
+            {isComplete && (
               <h3 style={{ marginTop: 20 }}>
                 Congratulations! You completed the {program.fullName}.
               </h3>
@@ -132,13 +167,8 @@ export default function ProgramSummaryPage() {
               </div>
 
               <div style={{ textAlign: "right" }}>
-                {done[day.number] ? (
-                  <>
-                    <strong>Completed ✓</strong>
-                    <p style={{ marginTop: 6, opacity: 0.7 }}>
-                      {done[day.number]}
-                    </p>
-                  </>
+                {day.completed ? (
+                  <strong>Completed ✓</strong>
                 ) : (
                   <span style={{ opacity: 0.65 }}>Not completed</span>
                 )}
