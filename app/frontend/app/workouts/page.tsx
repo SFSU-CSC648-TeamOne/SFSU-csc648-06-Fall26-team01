@@ -1,8 +1,8 @@
 
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import Navbar from "../../components/Navbar";
 
 type Named = { id: number; name: string };
 
@@ -145,14 +145,8 @@ export default function WorkoutsPage() {
 
   return (
     <main className="workouts-page">
+      <Navbar />
       <div className="page-container">
-        <nav className="page-navigation" aria-label="Page navigation">
-          <Link href="/" className="home-link">
-            <span aria-hidden="true">←</span>
-            <span>Back to Home</span>
-          </Link>
-        </nav>
-
         <header className="page-header">
           <div className="eyebrow">
             <span className="status-dot" />
@@ -402,13 +396,13 @@ export default function WorkoutsPage() {
           min-height: 100vh;
           background: #111416;
           color: #f4f5f2;
-          padding: 72px 24px 40px;
         }
 
         .page-container {
           width: 100%;
           max-width: 1120px;
           margin: 0 auto;
+          padding: 72px 24px 40px;
         }
 
         .page-navigation {
@@ -922,7 +916,7 @@ export default function WorkoutsPage() {
         }
 
         @media (max-width: 700px) {
-          .workouts-page {
+          .page-container {
             padding: 42px 16px 28px;
           }
 

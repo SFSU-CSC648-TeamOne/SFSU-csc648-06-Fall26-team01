@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Navbar from "../../components/Navbar";
 
 const team = [
   {
@@ -87,21 +88,7 @@ const team = [
 export default function AboutPage() {
   return (
     <main className="about-page">
-      <header className="navbar">
-        <Link href="/" className="logo">
-          <span className="logo-symbol">A</span>
-          ASCENDA
-        </Link>
-
-        <nav>
-          <Link href="/">Home</Link>
-          <a href="#team">Team</a>
-        </nav>
-
-        <Link href="/" className="nav-button">
-          BACK HOME
-        </Link>
-      </header>
+      <Navbar />
 
       <section className="about-hero">
         <div className="about-hero-content">
