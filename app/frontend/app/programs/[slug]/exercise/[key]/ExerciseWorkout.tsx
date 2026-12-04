@@ -467,9 +467,7 @@ export default function ExerciseWorkout({
           <p className={s.meta}>
             {needsRegression
               ? "Exercise regression required"
-              : `${targetSets} prescribed sets`} × ${item.reps} ${
-                  isTimed ? "seconds" : "reps"
-                }`
+              : `${targetSets} prescribed sets`}
             {" · "} {item.exercise.muscle}
             {" · "} {item.exercise.equipment}
           </p>
