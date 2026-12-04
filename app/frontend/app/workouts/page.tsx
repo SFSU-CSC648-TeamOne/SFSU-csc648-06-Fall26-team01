@@ -149,7 +149,7 @@ export default function WorkoutsPage() {
         <nav className="page-navigation" aria-label="Page navigation">
           <Link href="/" className="home-link">
             <span aria-hidden="true">←</span>
-            Back to Home
+            <span>Back to Home</span>
           </Link>
         </nav>
 
@@ -275,11 +275,10 @@ export default function WorkoutsPage() {
                     </span>
 
                     <span
-                      className={`difficulty ${
-                        workout.difficulty.toLowerCase() === "beginner"
-                          ? "beginner"
-                          : "intermediate"
-                      }`}
+                      className={`difficulty ${workout.difficulty.toLowerCase() === "beginner"
+                        ? "beginner"
+                        : "intermediate"
+                        }`}
                     >
                       {workout.difficulty}
                     </span>
@@ -305,9 +304,8 @@ export default function WorkoutsPage() {
                   </div>
 
                   <button
-                    className={`exercise-button ${
-                      expanded[workout.id] ? "active" : ""
-                    }`}
+                    className={`exercise-button ${expanded[workout.id] ? "active" : ""
+                      }`}
                     onClick={() => toggleExercises(workout.id)}
                     aria-expanded={!!expanded[workout.id]}
                   >
@@ -418,15 +416,43 @@ export default function WorkoutsPage() {
         }
 
         .home-link {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          color: #b4e477;
-          text-decoration: none;
-          font-size: 13px;
-          font-weight: 700;
-          transition: color 160ms ease, transform 160ms ease;
-        }
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #b4e477;
+  border-radius: 8px;
+  background: #b4e477;
+  color: #172016;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 800;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.home-link:hover {
+  background: #d0f59e;
+  border-color: #d0f59e;
+  color: #172016;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 18px rgba(180, 228, 119, 0.18);
+}
+
+.home-link:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 4px;
+}
+
+.home-link span:first-child {
+  font-size: 18px;
+  line-height: 1;
+}
 
         .home-link:hover {
           color: #d0f59e;

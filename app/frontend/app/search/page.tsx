@@ -6,36 +6,39 @@ import WorkoutMain from "../../components/WorkoutMain";
 export default function SearchPage() {
   return (
     <main className={styles.page}>
-      <nav
-        aria-label="Page navigation"
+      <div
         style={{
           width: "100%",
-          maxWidth: "1640px",
+          maxWidth: "920px",
           margin: "0 auto 32px",
+          display: "flex",
+          justifyContent: "flex-start",
         }}
       >
-        <Link
-          href="/"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "10px",
-            padding: "11px 18px",
-            border: "1px solid #b4e477",
-            borderRadius: "6px",
-            background: "transparent",
-            color: "#b4e477",
-            textDecoration: "none",
-            fontSize: "12px",
-            fontWeight: 700,
-            letterSpacing: "1px",
-            transition: "all 180ms ease",
-          }}
-        >
-          <span aria-hidden="true">←</span>
-          BACK TO HOME
-        </Link>
-      </nav>
+        <nav aria-label="Page navigation">
+          <Link
+            href="/"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "10px",
+              padding: "11px 18px",
+              border: "1px solid #b4e477",
+              borderRadius: "6px",
+              background: "transparent",
+              color: "#b4e477",
+              textDecoration: "none",
+              fontSize: "12px",
+              fontWeight: 700,
+              letterSpacing: "1px",
+              transition: "all 180ms ease",
+            }}
+          >
+            <span aria-hidden="true">←</span>
+            BACK TO HOME
+          </Link>
+        </nav>
+      </div>
 
       <section className={styles.heading}>
         <span className={styles.eyebrow}>07 — EXERCISE LIBRARY</span>
