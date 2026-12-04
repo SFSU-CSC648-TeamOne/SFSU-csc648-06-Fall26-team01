@@ -4,6 +4,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.chat import ChatConversation, ChatMessage
+from app.models import Exercise
+
+
+def exercise_catalog(db: Session) -> list[tuple[int, str]]:
+    """Return the exercise names and IDs exposed by the exercise library."""
+    stmt = select(Exercise.id, Exercise.name).order_by(Exercise.name, Exercise.id)
+    return list(db.execute(stmt).all())
 
 
 def list_conversations(db: Session, user_id: int) -> list:
