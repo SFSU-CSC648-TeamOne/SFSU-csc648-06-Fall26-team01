@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import Navbar from "../../components/Navbar";
 import { login } from "../../lib/auth";
-import s from "./login.module.css";
+import s from "../screens.module.css";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -33,11 +33,11 @@ export default function LoginPage() {
     <main className={s.page}>
       <Navbar />
 
-      <section className={s.content}>
-        <div className={s.login}>
+      <section className={`${s.wrap} ${s.narrow}`}>
+        <div>
           <p className={s.kicker}>Log in</p>
 
-          <h1 className={s.heading}>
+          <h1 className={s.h1}>
             Welcome
             <span>back.</span>
           </h1>
@@ -77,7 +77,7 @@ export default function LoginPage() {
               </p>
             )}
 
-            <button className={s.button} type="submit" disabled={busy}>
+            <button className={s.btn} type="submit" disabled={busy}>
               {busy ? "Logging in..." : "Log in ↗"}
             </button>
           </form>

@@ -6,6 +6,7 @@ import { api } from "../../lib/auth";
 import type { Program, ScheduledDay } from "./programsData";
 import {
   applyPlannedTargets,
+  personalizeSchedule,
   type PlannedDay,
   type ProgramBaseline,
 } from "./prescription";
@@ -118,9 +119,11 @@ export function useProgramPrescription(
 
   const days = useMemo(
     () => 
-      applyPlannedTargets
-        (templateDays, schedule),
-        [templateDays, schedule],
+      applyPlannedTargets(
+        personalizeSchedule(program, templateDays, baseline),
+        schedule,
+      ),
+        [program, templateDays, baseline, schedule],
     );
     const programInstanceId = schedule[0]?.program_instance_id ?? null;
 

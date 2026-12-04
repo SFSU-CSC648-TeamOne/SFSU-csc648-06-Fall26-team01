@@ -197,6 +197,7 @@ export function applyPlannedTargets(
 
     return {
       ...day,
+      prescription,
       exercises: day.exercises.map((item) => {
         const catalogId = CATALOG_IDS[item.exercise.id];
 
