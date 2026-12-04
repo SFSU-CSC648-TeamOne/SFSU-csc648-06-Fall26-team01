@@ -154,6 +154,7 @@ export type PlannedDay = {
   program_slug: string;
   program_week: number;
   program_day: number; // workout day inside the week (1-5)
+  status: "planned" | "completed" | "skipped";
   sets: PlannedSet[];
 };
 

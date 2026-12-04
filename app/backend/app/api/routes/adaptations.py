@@ -70,6 +70,7 @@ class ScheduledPrescriptionOut(BaseModel):
     program_slug: str
     program_week: int
     program_day: int
+    status: PrescriptionStatus
     sets: list[ScheduledSetOut]
 
 class ScheduledPrescriptionDetailOut(ScheduledPrescriptionOut):
@@ -302,6 +303,7 @@ def get_planned_schedule(
             program_slug=prescription.program_slug,
             program_week=prescription.program_week,
             program_day=prescription.program_day,
+            status=prescription.status,
             sets=[
                 ScheduledSetOut(
                     id=item.id,

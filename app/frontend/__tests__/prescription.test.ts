@@ -20,7 +20,17 @@ function plan(overrides: Partial<Record<number, number[]>> = {}): PlannedDay[] {
     })),
   );
 
-  return [{ id: 1, program_slug: "bw", program_week: 1, program_day: 1, sets }];
+  return [
+    {
+      id: 1,
+      program_instance_id: 1,
+      program_slug: "bw",
+      program_week: 1,
+      program_day: 1,
+      status: "planned",
+      sets,
+    },
+  ];
 }
 
 describe("findPlannedSets", () => {

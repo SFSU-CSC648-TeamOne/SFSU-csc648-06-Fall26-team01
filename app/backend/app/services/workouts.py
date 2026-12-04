@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationFailed
-from app.models.enums import EntryStatus, LoadBasis
+from app.models.enums import EntryStatus, LoadBasis, PrescriptionStatus
 from app.models.prescription import (
     PrescriptionSet,
     WorkoutPrescription,
@@ -427,59 +427,27 @@ def completed_prescription_ids(
     user: User,
     program_instance_id: int,
 ) -> list[int]:
-    """Return scheduled workouts with sufficient saved completion evidence."""
-    instance = db.scalar(
-        select(ProgramInstance).where(
+    """Return the completed prescription IDs for an owned enrollment."""
+    instance_id = db.scalar(
+        select(ProgramInstance.id).where(
             ProgramInstance.id == program_instance_id,
             ProgramInstance.user_id == user.id,
         )
     )
-    if instance is None:
+    if instance_id is None:
         raise NotFoundError("Program enrollment not found.")
 
-    evidence = (
-        select(PerformanceEntry.id)
-        .join(
-            WorkoutRecord,
-            WorkoutRecord.id == PerformanceEntry.workout_record_id,
-        )
-        .where(
-            PerformanceEntry.prescription_set_id == PrescriptionSet.id,
-            WorkoutRecord.user_id == user.id,
-        )
-        .correlate(PrescriptionSet)
-    )
-    performed = evidence.where(
-        PerformanceEntry.status == EntryStatus.completed.value,
-        (PerformanceEntry.reps > 0) | (PerformanceEntry.duration_seconds > 0),
-    ).exists()
-    skipped = evidence.where(
-        PerformanceEntry.status == EntryStatus.skipped.value,
-    ).exists()
-
-    rows = db.execute(
-        select(WorkoutPrescription.id, performed, skipped)
-        .join(
-            PrescriptionSet,
-            PrescriptionSet.workout_prescription_id == WorkoutPrescription.id,
-        )
-        .where(
-            WorkoutPrescription.program_instance_id == instance.id,
-            WorkoutPrescription.user_id == user.id,
-            PrescriptionSet.is_optional.is_(False),
+    return list(
+        db.scalars(
+            select(WorkoutPrescription.id)
+            .where(
+                WorkoutPrescription.program_instance_id == instance_id,
+                WorkoutPrescription.user_id == user.id,
+                WorkoutPrescription.status == PrescriptionStatus.completed.value,
+            )
+            .order_by(WorkoutPrescription.id)
         )
     )
-
-    with_performance: set[int] = set()
-    incomplete: set[int] = set()
-
-    for prescription_id, was_performed, was_skipped in rows:
-        if was_performed:
-            with_performance.add(prescription_id)
-        elif not was_skipped:
-            incomplete.add(prescription_id)
-
-    return sorted(with_performance - incomplete)
 
 TOTAL_DAYS = 20
 

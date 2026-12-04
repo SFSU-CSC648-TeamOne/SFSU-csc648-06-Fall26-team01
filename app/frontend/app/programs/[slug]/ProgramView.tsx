@@ -336,9 +336,8 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                     )}
 
                     {!day.rest &&
-                      day.prescription &&
-                      programInstanceId !== null &&
-                      !isDayComplete(day) && (
+                      day.prescription?.status === "planned" &&
+                      programInstanceId !== null && (
                         <AdaptationRecommendations
                           key={day.prescription.id}
                           prescriptionId={day.prescription.id}
