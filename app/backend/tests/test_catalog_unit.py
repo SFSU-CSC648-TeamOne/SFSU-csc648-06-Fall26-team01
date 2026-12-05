@@ -76,8 +76,8 @@ def catalog(db_session):
     db_session.flush()
     db_session.add(ExerciseModel(
         exercise_id=push_up.id,
-        model_url="/about/Push_up.glb",
-        video_url="/about/demo.mp4",
+        model_url="https://example.com/models/room.glb",
+        video_url="https://example.com/models/demo.mp4",
     ))
     db_session.commit()
 
@@ -322,8 +322,8 @@ def test_workout_session_detail(client, catalog):
     assert push_up["role"] == "core"
     assert push_up["droppable"] is False
     assert push_up["minutes"] == 6          # falls back to the default
-    assert push_up["model_url"] == "/about/Push_up.glb"
-    assert push_up["video_url"] == "/about/demo.mp4"
+    assert push_up["model_url"] == "https://example.com/models/room.glb"
+    assert push_up["video_url"] == "https://example.com/models/demo.mp4"
     assert push_up["primary_muscles"] == ["Chest"]
 
     assert squat["role"] == "accessory"
