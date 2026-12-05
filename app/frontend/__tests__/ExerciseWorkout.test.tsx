@@ -44,14 +44,18 @@ jest.mock("../app/programs/useProgramPrescription", () => ({
   useProgramPrescription: jest.fn(),
 }));
 
-const mockProgram = { name: "Strength Builder", slug: "strength-builder" };
+const mockProgram = {
+  name: "Strength Builder",
+  slug: "strength-builder",
+};
 
 jest.mock("../app/programs/programsData", () => ({
   getProgram: jest.fn(() => mockProgram),
   buildSchedule: jest.fn(() => [
     {
-      week: 1,
-      number: 1,
+      week: 2,
+      day: 1,
+      number: 8,
       exercises: [
         {
           key: "push-up",
@@ -95,9 +99,9 @@ function setup(options?: { failSave?: boolean }) {
     push: mockPush,
   });
 
-  const [templateDay] = require("../app/programs/programsData").buildSchedule();
   const plannedSets = [1, 2].map((setNumber) => ({
     id: 500 + setNumber,
+    workout_prescription_id: 42,
     exercise_id: 101,
     set_number: setNumber,
     target_reps: 2,
@@ -108,25 +112,18 @@ function setup(options?: { failSave?: boolean }) {
   }));
 
   mockPrescription.mockReturnValue({
-    days: [
+    prescriptions: [
       {
-        ...templateDay,
-        week: 2,
-        day: 1,
-        number: 8,
-        prescription: {
-          id: 42,
-          program_instance_id: 17,
-          program_slug: "strength-builder",
-          program_week: 2,
-          program_day: 1,
-          status: "planned",
-          sets: plannedSets,
-        },
-        exercises: [{ ...templateDay.exercises[0], plannedSets }],
+        id: 42,
+        program_instance_id: 17,
+        program_slug: "strength-builder",
+        program_week: 2,
+        program_day: 1,
+        workout_session_id: 1,
+        status: "planned",
+        sets: plannedSets,
       },
     ],
-    programInstanceId: 17,
     loading: false,
     error: "",
     refresh: jest.fn(),
@@ -379,7 +376,7 @@ describe("Exercise Workout", () => {
     });
 
     mockPrescription.mockReturnValue({
-      days: [],
+      prescriptions: [],
       loading: false,
       error: "Prescription loading failed",
       refresh: jest.fn(),
