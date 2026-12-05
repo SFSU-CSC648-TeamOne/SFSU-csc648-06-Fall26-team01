@@ -15,7 +15,7 @@ BASE_URL = (
 )
 
 ENVIRONMENT_URL = (
-    BASE_URL + "Scaniverse%202026-10-15%20121405.glb"
+    BASE_URL + "CSC468_TeamOne_Scan01.glb"
 )
 
 CREDIT = "Scan and demonstration by Ascenda Fitness team"

@@ -18,7 +18,7 @@ const STORAGE_URL =
   "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/";
 
 const ROOM_URL =
-  `${STORAGE_URL}Scaniverse%202026-10-15%20121405.glb`;
+  `${STORAGE_URL}CSC468_TeamOne_Scan01.glb`;
 
 // glb + clip = 3D dummy (names are case sensitive)
 // video = optional 2D video (leave undefined when there is none)
@@ -209,14 +209,17 @@ export default function ModelViewer() {
           <ambientLight intensity={1.5} />
           <directionalLight position={[5, 5, 5]} intensity={2} />
           <Suspense fallback={null}>
-            <AnimatedDummy
-              key={demo.glb}
-              url={demo.glb}
-              position={feet}
-              roomScale={room.scale}
-              heightMeters={1.8}
-              playing={playing}
-            />
+            <ScannedRoom onBounds={onBounds} />
+
+            {dummyOn ? (
+              <AnimatedDummy
+                key={demo.glb}
+                url={demo.glb}
+                position={feet}
+                roomScale={room.scale}
+                heightMeters={1.8}
+                playing={playing}
+              />
             ) : (
               <VideoPlane
                 key={demo.video}
@@ -226,7 +229,7 @@ export default function ModelViewer() {
                 onVideoChange={onVideoChange}
                 onStatusChange={onStatusChange}
               />
-            )
+            )}
           </Suspense>
           <OrbitControls makeDefault enablePan={true} />
         </Canvas>
