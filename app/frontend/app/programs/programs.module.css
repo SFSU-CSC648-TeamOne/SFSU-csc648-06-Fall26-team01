@@ -470,9 +470,32 @@
   border: 1px solid var(--blue);
 }
 .btnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 20px;
+  padding: 12px 22px;
+
   background: var(--blue);
   color: #fff;
+  border: 1px solid var(--blue);
+  border-radius: 10px;
+
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  text-decoration: none;
+  position: relative;
 }
+
+.btnPrimary:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+  transition: 0.2s ease;
+}
+
 .btnGhost {
   background: none;
 }
