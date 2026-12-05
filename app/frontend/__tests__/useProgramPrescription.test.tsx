@@ -12,7 +12,7 @@ test("loads the saved prescription and preserves a zero-baseline regression", as
     id: 17, program_instance_id: 3, program_slug: "bw",
     program_week: 1, program_day: 1, status: "planned",
     sets: [{
-      id: 42, exercise_id: CATALOG_IDS["push-up"], set_number: 1,
+      id: 42, exercise_id: CATALOG_IDS["incline-push-up"], set_number: 1,
       target_reps: 1, target_duration_seconds: null, target_weight_kg: null,
       load_basis: "bodyweight", is_optional: false,
     }],
@@ -21,7 +21,7 @@ test("loads the saved prescription and preserves a zero-baseline regression", as
     if (path.startsWith("/program-baselines/latest")) {
       return Promise.resolve({
         id: 1, program_slug: "bw", attempt_id: "a", created_at: "2026-01-01",
-        results: [{ exercise_id: "push-up", value: 0, load_kg: null }],
+        results: [{ exercise_id: "incline-push-up", value: 0, load_kg: null }],
       });
     }
     if (path.startsWith("/adaptations/planned-schedule")) return Promise.resolve([prescription]);
@@ -33,7 +33,7 @@ test("loads the saved prescription and preserves a zero-baseline regression", as
   await waitFor(() => expect(result.current.loading).toBe(false));
 
   expect(result.current.days[0].prescription).toEqual(prescription);
-  const pushUp = result.current.days[0].exercises.find((item) => item.exercise.id === "push-up")!;
+  const pushUp = result.current.days[0].exercises.find((item) => item.exercise.id === "incline-push-up")!;
   expect(pushUp.reps).toBe(0);
   expect(pushUp.plannedSets?.[0].id).toBe(42);
 });

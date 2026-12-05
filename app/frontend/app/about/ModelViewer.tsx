@@ -14,28 +14,29 @@ import { Box3, Vector3 } from "three";
 import VideoPlane from "./VideoPlane";
 import AnimatedDummy from "./AnimatedDummy";
 
-const ROOM_URL = "/about/Scaniverse%202026-10-15%20121405.glb";
+const STORAGE_URL =
+  "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/";
+
+const ROOM_URL =
+  `${STORAGE_URL}Scaniverse%202026-10-15%20121405.glb`;
 
 // glb + clip = 3D dummy (names are case sensitive)
 // video = optional 2D video (leave undefined when there is none)
 const DEMOS = [
   {
-    label: "Hercules Squat",
-    glb: "/about/Hercules_Squat.glb",
-    clip: "Hercules_Squat",
-    video: "/about/demo_one.mp4",
+    label: "Box Squat",
+    glb: `${STORAGE_URL}BoxSquat.glb`,
+    video: `${STORAGE_URL}BoxSquat.mp4`,
   },
   {
-    label: "Pistol Squat",
-    glb: "/about/Pistol_Squat.glb",
-    clip: "Pistol_Squat",
-    video: "/about/demo_two.mp4",
+    label: "Bulgarian Split Squat",
+    glb: `${STORAGE_URL}BulgarianSplitSquat.glb`,
+    video: `${STORAGE_URL}BulgarianSplitSquat.mp4`,
   },
   {
-    label: "Push-Up",
-    glb: "/about/Push_up.glb",
-    clip: "Push_up",
-    video: undefined as string | undefined,
+    label: "Incline Push-Up",
+    glb: `${STORAGE_URL}Incline_pushup.glb`,
+    video: `${STORAGE_URL}Inclined%20Pushup.MOV`,
   },
 ];
 
@@ -143,7 +144,7 @@ export default function ModelViewer() {
       await videoRef.current?.play();
       setStatus("Playing looping demonstration inside 3D scene");
     } catch {
-      setStatus("Playback blocked or unsupported. Verify the MP4 codec.");
+      setStatus("File not loaded or playback unsupported.");
     }
   }
 
@@ -199,7 +200,7 @@ export default function ModelViewer() {
           onClick={() => setShow3D(!show3D)}
           style={{ padding: "8px 14px" }}
         >
-          {dummyOn ? "Show 2D video" : "Show 3D dummy"}
+          {dummyOn ? "Show Video" : "Show Interactive 3D"}
         </button>
       </div>
 
@@ -208,17 +209,14 @@ export default function ModelViewer() {
           <ambientLight intensity={1.5} />
           <directionalLight position={[5, 5, 5]} intensity={2} />
           <Suspense fallback={null}>
-            <ScannedRoom onBounds={onBounds} />
-            {dummyOn ? (
-              <AnimatedDummy
-                key={demo.glb}
-                url={demo.glb}
-                animationName={demo.clip}
-                position={feet}
-                roomScale={room.scale}
-                heightMeters={1.8}
-                playing={playing}
-              />
+            <AnimatedDummy
+              key={demo.glb}
+              url={demo.glb}
+              position={feet}
+              roomScale={room.scale}
+              heightMeters={1.8}
+              playing={playing}
+            />
             ) : (
               <VideoPlane
                 key={demo.video}
@@ -228,7 +226,7 @@ export default function ModelViewer() {
                 onVideoChange={onVideoChange}
                 onStatusChange={onStatusChange}
               />
-            )}
+            )
           </Suspense>
           <OrbitControls makeDefault enablePan={true} />
         </Canvas>

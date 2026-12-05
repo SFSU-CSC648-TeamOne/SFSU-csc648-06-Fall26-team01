@@ -5,7 +5,10 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  act,
 } from "@testing-library/react";
+
+import { Suspense } from "react";
 
 import ExercisePage from "../app/exercises/[id]/page";
 import { api } from "../lib/auth";
@@ -65,7 +68,7 @@ type Scan = {
   model_url: string;
 };
 
-function setup(options?: {
+async function setup(options?: {
   id?: number;
   model?: Model;
   scans?: Scan[];
@@ -105,13 +108,21 @@ function setup(options?: {
     );
   });
 
-  const params = Promise.resolve({
+    const params = Promise.resolve({
     id: String(id),
-  });
+    });
 
-  return render(
-    <ExercisePage params={params} />,
-  );
+    let result!: ReturnType<typeof render>;
+
+    await act(async () => {
+    result = render(
+        <Suspense fallback={<div>Loading exercise...</div>}>
+        <ExercisePage params={params} />
+        </Suspense>,
+    );
+    });
+
+    return result;
 }
 
 describe("Exercise Library Media", () => {
@@ -140,7 +151,7 @@ describe("Exercise Library Media", () => {
   });
 
   test("switches between video and interactive 3D", async () => {
-    const { container } = setup({
+    const { container } = await setup({
       model: {
         model_url: "https://example.com/room.glb",
         animation_url: "https://example.com/movement.glb",
@@ -291,7 +302,7 @@ describe("Exercise Library Media", () => {
   });
 
   test("handles video playback failure", async () => {
-    const { container } = setup({
+    const { container } = await setup({
       model: {
         video_url: "https://example.com/video.mp4",
       },
