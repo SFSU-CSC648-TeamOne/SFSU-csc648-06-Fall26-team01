@@ -19,27 +19,34 @@ export type ProgramBaseline = {
 // Hard coded here for now, but could be moved to the backend in the future.
 const MOVEMENT_GROUPS: Record<string, Record<string, string[]>> = {
   bw: {
-    "push-up": ["push-up", "pike-push-up", "bench-dip"],
+    "incline-push-up": [
+      "incline-push-up",
+      "pike-push-up",
+      "bench-dip",
+    ],
     "bodyweight-squat": [
       "bodyweight-squat",
-      "reverse-lunge",
+      "bulgarian-split-squat",
       "glute-bridge",
       "burpee",
     ],
     plank: ["plank"],
   },
   ldw: {
-    "barbell-bench-press": [
-      "barbell-bench-press",
-      "dumbbell-shoulder-press",
+    "dumbbell-bench-press": [
+      "dumbbell-bench-press",
+      "dumbbell-lateral-raise",
       "cable-fly",
       "triceps-pushdown",
     ],
-    "barbell-back-squat": ["barbell-back-squat", "dumbbell-lunge"],
+    "box-squat": [
+      "box-squat",
+      "bulgarian-split-squat",
+    ],
     "romanian-deadlift": [
       "romanian-deadlift",
-      "lat-pulldown",
-      "dumbbell-row",
+      "pull-up",
+      "banded-scapular-retraction",
       "dumbbell-curl",
     ],
   },

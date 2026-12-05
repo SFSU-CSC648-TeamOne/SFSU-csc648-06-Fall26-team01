@@ -13,7 +13,8 @@ class ExerciseModel(Base):
     exercise_id: Mapped[int] = mapped_column(
         ForeignKey("exercises.id", ondelete="CASCADE"), unique=True, index=True
     )
-    model_url: Mapped[str] = mapped_column(String(500))
+    model_url: Mapped[Optional[str]] = mapped_column(String(500))    
+    animation_url: Mapped[Optional[str]] = mapped_column(String(500))
     video_url: Mapped[Optional[str]] = mapped_column(String(500))
     animation_name: Mapped[Optional[str]] = mapped_column(
         String(100)

@@ -37,13 +37,13 @@ from app.models.program_baseline import ProgramBaseline
 from app.services.program_targets import CATALOG_EXERCISE_IDS
 
 BW = [
-    {"exercise_id": "push-up", "value": 20, "load_kg": None},
+    {"exercise_id": "incline-push-up", "value": 20, "load_kg": None},
     {"exercise_id": "bodyweight-squat", "value": 30, "load_kg": None},
     {"exercise_id": "plank", "value": 45, "load_kg": None},
 ]
 LDW = [
-    {"exercise_id": "barbell-bench-press", "value": 8, "load_kg": 40.0},
-    {"exercise_id": "barbell-back-squat", "value": 10, "load_kg": 60.0},
+    {"exercise_id": "dumbbell-bench-press", "value": 8, "load_kg": 40.0},
+    {"exercise_id": "box-squat", "value": 10, "load_kg": 60.0},
     {"exercise_id": "romanian-deadlift", "value": 10, "load_kg": 50.0},
 ]
 
@@ -61,7 +61,7 @@ class BaselineUnitTests(unittest.TestCase):
 
     def test_catalog_definitions_match_expected_programs(self):
         self.assertEqual([x["id"] for x in get_tests("bw")],
-                         ["push-up", "bodyweight-squat", "plank"])
+                         ["incline-push-up", "bodyweight-squat", "plank"])
         self.assertTrue(all(x["weighted"] for x in get_tests("ldw")))
 
     def test_missing_required_exercise_rejected_without_write(self):

@@ -14,14 +14,14 @@ from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.services.program_targets import CATALOG_EXERCISE_IDS
 
 BW_RESULTS = [
-    {"exercise_id": "push-up", "value": 12, "load_kg": None},
+    {"exercise_id": "incline-push-up", "value": 12, "load_kg": None},
     {"exercise_id": "bodyweight-squat", "value": 12, "load_kg": None},
     {"exercise_id": "plank", "value": 40, "load_kg": None},
 ]
 
 LDW_RESULTS = [
-    {"exercise_id": "barbell-bench-press", "value": 8, "load_kg": 40},
-    {"exercise_id": "barbell-back-squat", "value": 8, "load_kg": 60},
+    {"exercise_id": "dumbbell-bench-press", "value": 8, "load_kg": 40},
+    {"exercise_id": "box-squat", "value": 8, "load_kg": 60},
     {"exercise_id": "romanian-deadlift", "value": 8, "load_kg": 50},
 ]
 
@@ -64,7 +64,7 @@ def test_baseline_creates_the_planned_schedule(client, make_user, exercises):
     assert (day_one["program_week"], day_one["program_day"]) == (1, 1)
 
     push_up = [
-        s for s in day_one["sets"] if s["exercise_id"] == CATALOG_EXERCISE_IDS["push-up"]
+        s for s in day_one["sets"] if s["exercise_id"] == CATALOG_EXERCISE_IDS["incline-push-up"]
     ]
     # 12 tested reps -> 6 starting reps, 3 sets, bodyweight
     assert [s["set_number"] for s in push_up] == [1, 2, 3]
@@ -96,7 +96,7 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
     bench = [
         s
         for s in day_one["sets"]
-        if s["exercise_id"] == CATALOG_EXERCISE_IDS["barbell-bench-press"]
+        if s["exercise_id"] == CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
     ]
     assert {s["load_basis"] for s in bench} == {"external"}
     assert {s["target_weight_kg"] for s in bench} == {40.0}
@@ -254,3 +254,24 @@ def test_planned_prescriptions_include_the_program_instance(
     instance_ids = {item["program_instance_id"] for item in items}
     assert len(instance_ids) == 1
     assert None not in instance_ids
+    
+def test_loaded_program_pull_up_prescription(
+    client, make_user, exercises
+):
+    user = make_user()
+
+    response = post_baseline(client, user, "ldw", LDW_RESULTS)
+    assert response.status_code == 201, response.text
+
+    schedule = get_schedule(client, user, "ldw")
+
+    pull_ups = [
+        s
+        for day in schedule
+        for s in day["sets"]
+        if s["exercise_id"] == CATALOG_EXERCISE_IDS["pull-up"]
+    ]
+
+    assert pull_ups
+    assert {s["load_basis"] for s in pull_ups} == {"bodyweight"}
+    assert {s["target_weight_kg"] for s in pull_ups} == {None}

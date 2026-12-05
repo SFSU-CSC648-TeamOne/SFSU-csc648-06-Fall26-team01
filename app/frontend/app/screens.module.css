@@ -350,14 +350,18 @@ a.row:hover {
 
 .exGrid {
   display: grid;
-  grid-template-columns: 1.15fr .85fr;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
   gap: 20px;
 }
 
 .scanGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.scanGridStatic {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Scan components */
@@ -379,12 +383,21 @@ a.row:hover {
 
 .scanBox {
   height: 240px;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   text-align: center;
   color: var(--slate);
   font-size: 12px;
   padding: 12px;
+}
+
+/* Main demonstration loading and unavailable states */
+
+.mediaToggle + .scanBox {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
 }
 
 .scanCap {
@@ -400,6 +413,56 @@ a.row:hover {
 
 .scanCap small {
   color: var(--slate);
+}
+
+/* Exercise demonstration mode selection */
+
+.mediaToggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--graphite);
+  border-top: 1px solid rgba(244, 241, 234, .1);
+  border-bottom: 1px solid rgba(244, 241, 234, .1);
+}
+
+.mediaToggleButton,
+.mediaToggleActive {
+  min-height: 44px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(244, 241, 234, .14);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background .15s ease,
+    border-color .15s ease;
+}
+
+.mediaToggleButton {
+  background: transparent;
+  color: var(--slate);
+}
+
+.mediaToggleActive {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.mediaToggleButton:hover {
+  background: rgba(79, 124, 255, .12);
+  border-color: var(--blue);
+  color: var(--off-white);
+}
+
+.mediaToggle button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .video {

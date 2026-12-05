@@ -74,14 +74,14 @@ BODYWEIGHT = ProgramDefinition(
     days=(
         ProgramDay(
             "Upper Body Push",
-            core("push-up", "pike-push-up", "bench-dip")
+            core("incline-push-up", "pike-push-up", "bench-dip")
             + accessory("plank", "mountain-climbers"),
         ),
         ProgramDay(
             "Lower Body",
             core(
                 "bodyweight-squat",
-                "reverse-lunge",
+                "bulgarian-split-squat",
                 "glute-bridge",
             )
             + accessory("burpee", "plank"),
@@ -98,11 +98,11 @@ BODYWEIGHT = ProgramDefinition(
             "Full Body",
             core(
                 "burpee",
-                "push-up",
+                "incline-push-up",
                 "bodyweight-squat",
             )
             + accessory(
-                "reverse-lunge",
+                "bulgarian-split-squat",
                 "bird-dog",
                 "bench-dip",
             ),
@@ -123,7 +123,6 @@ BODYWEIGHT = ProgramDefinition(
     ),
 )
 
-
 LOADED = ProgramDefinition(
     slug="ldw",
     name="Loaded / Weights Program",
@@ -137,8 +136,8 @@ LOADED = ProgramDefinition(
         ProgramDay(
             "Push",
             core(
-                "barbell-bench-press",
-                "dumbbell-shoulder-press",
+                "dumbbell-bench-press",
+                "dumbbell-lateral-raise",
             )
             + accessory(
                 "cable-fly",
@@ -148,8 +147,8 @@ LOADED = ProgramDefinition(
         ProgramDay(
             "Pull",
             core(
-                "lat-pulldown",
-                "dumbbell-row",
+                "pull-up",
+                "banded-scapular-retraction",
             )
             + accessory(
                 "romanian-deadlift",
@@ -159,20 +158,20 @@ LOADED = ProgramDefinition(
         ProgramDay(
             "Legs",
             core(
-                "barbell-back-squat",
+                "box-squat",
                 "romanian-deadlift",
-                "dumbbell-lunge",
+                "bulgarian-split-squat",
             )
             + accessory("dumbbell-curl"),
         ),
         ProgramDay(
             "Upper Body",
             core(
-                "barbell-bench-press",
-                "lat-pulldown",
+                "dumbbell-bench-press",
+                "pull-up",
             )
             + accessory(
-                "dumbbell-shoulder-press",
+                "dumbbell-lateral-raise",
                 "dumbbell-curl",
                 "triceps-pushdown",
             ),
@@ -180,9 +179,9 @@ LOADED = ProgramDefinition(
         ProgramDay(
             "Lower and Pull",
             core(
-                "barbell-back-squat",
-                "dumbbell-lunge",
-                "dumbbell-row",
+                "box-squat",
+                "bulgarian-split-squat",
+                "banded-scapular-retraction",
             )
             + accessory(
                 "romanian-deadlift",
@@ -191,7 +190,6 @@ LOADED = ProgramDefinition(
         ),
     ),
 )
-
 
 PROGRAM_DEFINITIONS: dict[str, ProgramDefinition] = {
     BODYWEIGHT.slug: BODYWEIGHT,

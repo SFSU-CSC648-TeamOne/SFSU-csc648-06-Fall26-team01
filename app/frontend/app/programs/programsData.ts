@@ -11,10 +11,6 @@ export type Exercise = {
   muscle: string;
   equipment: string;
   baseMinutes: number;
-  /** Name of the exercise in the database whose video/scans to show. */
-  demo?: string;
-  /** Video file in public/ to show when the database has no video. */
-  video?: string;
 };
 
 export type DayTemplate = {
@@ -48,15 +44,15 @@ export const CATALOG_IDS: Record<string, number> = {
   "dumbbell-curl": 906,
   "triceps-pushdown": 929,
   "cable-fly": 636,
-};
 
-/** Program exercise slug -> KinemIQ 3D dummy animation. */
-export const DUMMY_MODELS: Record<string, { url: string; clip: string }> = {
-  "push-up": { url: "/about/Push_up.glb", clip: "Push_up" },
-  "bodyweight-squat": {
-    url: "/about/Hercules_Squat.glb",
-    clip: "Hercules_Squat",
-  },
+    // Ascenda recorded exercises
+  "pull-up": 100001,
+  "incline-push-up": 100002,
+  "banded-scapular-retraction": 100004,
+  "dumbbell-bench-press": 100005,
+  "bulgarian-split-squat": 100006,
+  "dumbbell-lateral-raise": 100007,
+  "box-squat": 100009,
 };
 
 export type Program = {
@@ -79,18 +75,17 @@ const BW: Program = {
   slug: "bw",
   name: "BW",
   fullName: "Body-Weight Program",
-  tagline: "No equipment. Train anywhere.",
+  tagline: "Bodyweight training with minimal equipment.",
+  equipment: ["Exercise mat (optional)", "Bench or chair"],
   description:
     "Ten body-weight exercises combined into five training days a week for four weeks. Sets, reps and session length increase each week.",
-  equipment: ["No equipment", "Exercise mat (optional)", "Bench or chair"],
   exercises: [
     {
-      id: "push-up",
-      name: "Push-Up",
+      id: "incline-push-up",
+      name: "Incline Push-Up",
       muscle: "Chest",
-      equipment: "None",
+      equipment: "Bench or elevated surface",
       baseMinutes: 5,
-      video: "/DemoVideos/Inclined%20Pushup.MOV",
     },
     {
       id: "bodyweight-squat",
@@ -98,17 +93,13 @@ const BW: Program = {
       muscle: "Legs",
       equipment: "None",
       baseMinutes: 5,
-      demo: "Hercules Squat",
-      video: "/about/demo_one.mp4",
     },
     {
-      id: "reverse-lunge",
-      name: "Reverse Lunge",
+      id: "bulgarian-split-squat",
+      name: "Bulgarian Split Squat",
       muscle: "Legs",
-      equipment: "None",
+      equipment: "Bench",
       baseMinutes: 5,
-      demo: "Pistol Squat Jesus",
-      video: "/about/demo_two.mp4",
     },
     {
       id: "glute-bridge",
@@ -123,7 +114,6 @@ const BW: Program = {
       muscle: "Core",
       equipment: "Mat",
       baseMinutes: 3,
-      video: "/DemoVideos/Plank.mov",
     },
     {
       id: "pike-push-up",
@@ -166,7 +156,7 @@ const BW: Program = {
       title: "Upper Body Push",
       focus: "Chest, shoulders, triceps",
       items: [
-        { exerciseId: "push-up", role: "core" },
+        { exerciseId: "incline-push-up", role: "core" },
         { exerciseId: "pike-push-up", role: "core" },
         { exerciseId: "bench-dip", role: "core" },
         { exerciseId: "plank", role: "accessory" },
@@ -178,7 +168,7 @@ const BW: Program = {
       focus: "Legs and glutes",
       items: [
         { exerciseId: "bodyweight-squat", role: "core" },
-        { exerciseId: "reverse-lunge", role: "core" },
+        { exerciseId: "bulgarian-split-squat", role: "core" },
         { exerciseId: "glute-bridge", role: "core" },
         { exerciseId: "burpee", role: "accessory" },
         { exerciseId: "plank", role: "accessory" },
@@ -200,9 +190,9 @@ const BW: Program = {
       focus: "Whole-body strength",
       items: [
         { exerciseId: "burpee", role: "core" },
-        { exerciseId: "push-up", role: "core" },
+        { exerciseId: "incline-push-up", role: "core" },
         { exerciseId: "bodyweight-squat", role: "core" },
-        { exerciseId: "reverse-lunge", role: "accessory" },
+        { exerciseId: "bulgarian-split-squat", role: "accessory" },
         { exerciseId: "bird-dog", role: "accessory" },
         { exerciseId: "bench-dip", role: "accessory" },
       ],
@@ -232,27 +222,33 @@ const LDW: Program = {
   slug: "ldw",
   name: "LDW",
   fullName: "Loaded / Weights Program",
-  tagline: "Barbells, dumbbells and cables.",
+  tagline: "Resistance and equipment-based training.",
+  equipment: [
+    "Barbell",
+    "Dumbbells",
+    "Cable machine",
+    "Bench",
+    "Squat rack",
+    "Box",
+    "Pull-up bar",
+    "Resistance band",
+  ],
   description:
     "Ten weighted exercises combined into five training days a week for four weeks. Load goes up as reps come down from week 2 to week 4.",
-  equipment: ["Barbell", "Dumbbells", "Cable machine", "Bench"],
   exercises: [
     {
-      id: "barbell-bench-press",
-      name: "Barbell Bench Press",
+      id: "dumbbell-bench-press",
+      name: "Dumbbell Bench Press",
       muscle: "Chest",
-      equipment: "Barbell, bench",
+      equipment: "Dumbbells, bench",
       baseMinutes: 7,
-      video: "/DemoVideos/DB%20Chestpress.MOV",
     },
     {
-      id: "barbell-back-squat",
-      name: "Barbell Back Squat",
+      id: "box-squat",
+      name: "Box Squat",
       muscle: "Legs",
-      equipment: "Barbell, rack",
+      equipment: "Barbell, rack, box",
       baseMinutes: 7,
-      demo: "Hercules Squat",
-      video: "/about/demo_one.mp4",
     },
     {
       id: "romanian-deadlift",
@@ -262,36 +258,32 @@ const LDW: Program = {
       baseMinutes: 7,
     },
     {
-      id: "lat-pulldown",
-      name: "Lat Pulldown",
+      id: "pull-up",
+      name: "Pull-Up",
       muscle: "Back",
-      equipment: "Cable machine",
+      equipment: "Pull-up bar",
       baseMinutes: 6,
-      video: "/DemoVideos/Pullup.MOV",
     },
     {
-      id: "dumbbell-shoulder-press",
-      name: "Dumbbell Shoulder Press",
+      id: "dumbbell-lateral-raise",
+      name: "Dumbbell Lateral Raise",
       muscle: "Shoulders",
       equipment: "Dumbbells",
       baseMinutes: 6,
-      video: "/DemoVideos/DB%20shoulder%20raise.MOV",
     },
     {
-      id: "dumbbell-row",
-      name: "Dumbbell Row",
-      muscle: "Back",
-      equipment: "Dumbbell, bench",
+      id: "banded-scapular-retraction",
+      name: "Banded Scapular Retraction",
+      muscle: "Upper back",
+      equipment: "Resistance band",
       baseMinutes: 6,
     },
     {
-      id: "dumbbell-lunge",
-      name: "Dumbbell Lunge",
+      id: "bulgarian-split-squat",
+      name: "Bulgarian Split Squat (Loaded)",
       muscle: "Legs",
-      equipment: "Dumbbells",
+      equipment: "Dumbbells, bench",
       baseMinutes: 6,
-      demo: "Pistol Squat Jesus",
-      video: "/about/demo_two.mp4",
     },
     {
       id: "dumbbell-curl",
@@ -320,8 +312,8 @@ const LDW: Program = {
       title: "Push",
       focus: "Chest, shoulders, triceps",
       items: [
-        { exerciseId: "barbell-bench-press", role: "core" },
-        { exerciseId: "dumbbell-shoulder-press", role: "core" },
+        { exerciseId: "dumbbell-bench-press", role: "core" },
+        { exerciseId: "dumbbell-lateral-raise", role: "core" },
         { exerciseId: "cable-fly", role: "accessory" },
         { exerciseId: "triceps-pushdown", role: "accessory" },
       ],
@@ -330,8 +322,8 @@ const LDW: Program = {
       title: "Pull",
       focus: "Back and biceps",
       items: [
-        { exerciseId: "lat-pulldown", role: "core" },
-        { exerciseId: "dumbbell-row", role: "core" },
+        { exerciseId: "pull-up", role: "core" },
+        { exerciseId: "banded-scapular-retraction", role: "core" },
         { exerciseId: "romanian-deadlift", role: "accessory" },
         { exerciseId: "dumbbell-curl", role: "accessory" },
       ],
@@ -340,9 +332,9 @@ const LDW: Program = {
       title: "Legs",
       focus: "Quads, hamstrings, glutes",
       items: [
-        { exerciseId: "barbell-back-squat", role: "core" },
+        { exerciseId: "box-squat", role: "core" },
         { exerciseId: "romanian-deadlift", role: "core" },
-        { exerciseId: "dumbbell-lunge", role: "core" },
+        { exerciseId: "bulgarian-split-squat", role: "core" },
         { exerciseId: "dumbbell-curl", role: "accessory" },
       ],
     },
@@ -350,9 +342,9 @@ const LDW: Program = {
       title: "Upper Body",
       focus: "Chest, back, arms",
       items: [
-        { exerciseId: "barbell-bench-press", role: "core" },
-        { exerciseId: "lat-pulldown", role: "core" },
-        { exerciseId: "dumbbell-shoulder-press", role: "accessory" },
+        { exerciseId: "dumbbell-bench-press", role: "core" },
+        { exerciseId: "pull-up", role: "core" },
+        { exerciseId: "dumbbell-lateral-raise", role: "accessory" },
         { exerciseId: "dumbbell-curl", role: "accessory" },
         { exerciseId: "triceps-pushdown", role: "accessory" },
       ],
@@ -361,9 +353,9 @@ const LDW: Program = {
       title: "Lower and Pull",
       focus: "Legs and back",
       items: [
-        { exerciseId: "barbell-back-squat", role: "core" },
-        { exerciseId: "dumbbell-lunge", role: "core" },
-        { exerciseId: "dumbbell-row", role: "core" },
+        { exerciseId: "box-squat", role: "core" },
+        { exerciseId: "bulgarian-split-squat", role: "core" },
+        { exerciseId: "banded-scapular-retraction", role: "core" },
         { exerciseId: "romanian-deadlift", role: "accessory" },
         { exerciseId: "cable-fly", role: "accessory" },
       ],
