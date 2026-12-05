@@ -88,10 +88,18 @@ const mockRouter = useRouter as jest.Mock;
 const mockPrescription = useProgramPrescription as jest.Mock;
 
 const mockPush = jest.fn();
+const mockUser = { id: 7 };
+
+const mockEnrollment = [
+  {
+    program_instance_id: 17,
+    program_slug: "strength-builder",
+  },
+];
 
 function setup(options?: { failSave?: boolean }) {
   mockAuth.mockReturnValue({
-    user: { id: 7 },
+    user: mockUser,
     loading: false,
   });
 
@@ -131,7 +139,7 @@ function setup(options?: { failSave?: boolean }) {
 
   mockApi.mockImplementation((path: string) => {
     if (path === "/adaptations/planned-prescriptions") {
-      return Promise.resolve([]);
+      return Promise.resolve(mockEnrollment);
     }
 
     if (path.startsWith("/exercises?q=")) {
@@ -308,6 +316,8 @@ describe("Exercise Workout", () => {
       ([path]) => path === "/workout-records",
     );
 
+    expect(saveCall).toBeDefined();
+
     const submittedData = JSON.parse(saveCall[1].body);
 
     expect(submittedData).toEqual(
@@ -367,12 +377,20 @@ describe("Exercise Workout", () => {
 
   test("displays an error when prescription loading fails", async () => {
     mockAuth.mockReturnValue({
-      user: null,
+      user: mockUser,
       loading: false,
     });
 
     mockRouter.mockReturnValue({
       push: mockPush,
+    });
+
+    mockApi.mockImplementation((path: string) => {
+      if (path === "/adaptations/planned-prescriptions") {
+        return Promise.resolve(mockEnrollment);
+      }
+
+      return Promise.resolve({});
     });
 
     mockPrescription.mockReturnValue({
