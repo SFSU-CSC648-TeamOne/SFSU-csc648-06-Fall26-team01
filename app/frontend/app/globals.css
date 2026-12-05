@@ -172,8 +172,8 @@ button {
 /* HERO */
 
 .hero {
-  min-height: 850px;
-  padding: 120px 8vw 140px;
+  min-height: 750px;
+  padding: 90px 8vw 100px;
   display: grid;
   grid-template-columns: 0.9fr 1.1fr;
   align-items: center;
@@ -187,9 +187,10 @@ button {
 .eyebrow,
 .section-number {
   font-family: "DM Mono", monospace;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--slate);
+  font-size: 17px;
+  letter-spacing: 0.10em;
+  color: #c0c7d2;
+  line-height: 1.5;
 }
 
 .eyebrow {
@@ -426,7 +427,7 @@ button {
 /* INTRO */
 
 .intro {
-  padding: 170px 8vw;
+  padding: 110px 8vw;
   border-top: 1px solid rgba(244, 241, 234, 0.08);
 }
 
@@ -461,7 +462,7 @@ button {
 /* FEATURES */
 
 .features {
-  padding: 120px 8vw 170px;
+  padding: 85px 8vw 110px;
 }
 
 .section-heading {
@@ -541,7 +542,7 @@ button {
 /* CATALOG */
 
 .catalog {
-  padding: 150px 8vw;
+  padding: 100px 8vw;
   background: var(--charcoal);
 }
 
@@ -660,7 +661,7 @@ button {
 /* ADAPTIVE */
 
 .adaptive {
-  padding: 170px 8vw;
+  padding: 110px 8vw;
   display: grid;
   grid-template-columns: 0.8fr 1.2fr;
   gap: 100px;
@@ -789,7 +790,7 @@ button {
 /* PROGRESS */
 
 .progress {
-  padding: 160px 8vw;
+  padding: 110px 8vw;
   background: var(--charcoal);
   display: grid;
   grid-template-columns: 0.8fr 1.2fr;
@@ -875,8 +876,8 @@ button {
 /* FINAL */
 
 .final {
-  min-height: 750px;
-  padding: 150px 8vw;
+  min-height: 600px;
+  padding: 100px 8vw;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -2092,4 +2093,63 @@ footer {
   .showcase-window {
     animation: none;
   }
+}
+
+/* GLOBAL DESCRIPTION TEXT SIZE */
+.site .hero-copy > p,
+.site .intro p,
+.site .feature p,
+.site .catalog-copy p,
+.site .adaptive-copy p,
+.site .progress-copy p,
+.site .final p {
+  font-size: 18px;
+  line-height: 1.8;
+  color: #b0bac9;
+}
+
+/* Make descriptive text larger across the homepage */
+.intro p,
+.adaptive-copy p,
+.progress-copy p,
+.catalog-copy p,
+.hero-copy > p,
+.final p,
+.feature p {
+  font-size: 22px;
+  line-height: 1.7;
+  color: #c0c7d2;
+}
+
+/* Feature card descriptions */
+.feature p {
+  max-width: 280px;
+  margin-top: 16px;
+}
+
+/* Keep text readable on smaller screens */
+@media (max-width: 650px) {
+  .intro p,
+  .adaptive-copy p,
+  .progress-copy p,
+  .catalog-copy p,
+  .hero-copy > p,
+  .final p,
+  .feature p {
+    font-size: 18px;
+  }
+}
+
+/* Enlarge section labels throughout the homepage */
+.section-number,
+.section-heading span,
+.section-heading p {
+  font-size: 16px !important;
+  letter-spacing: 0.12em;
+  line-height: 1.6;
+}
+
+/* Also enlarge the small section labels */
+.eyebrow {
+  font-size: 16px !important;
 }
