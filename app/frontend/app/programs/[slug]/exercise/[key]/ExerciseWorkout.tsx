@@ -7,7 +7,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import Navbar from "../../../../../components/Navbar";
 import { api, useAuth } from "../../../../../lib/auth";
-import { writeLast,
+import {
+  readProgress,
+  writeLast,
+  writeProgress,
 } from "../../../../../lib/programProgress";
 import {
   buildSchedule,
@@ -35,6 +38,11 @@ const DummyViewer = dynamic(
 );
 
 type Found = { id: number; name: string };
+
+type PlannedPrescriptionLookup = {
+  program_instance_id: number | null;
+  program_slug: string;
+};
 
 type Scan = {
   position: number;
@@ -78,23 +86,87 @@ export default function ExerciseWorkout({
   const { user, loading: authLoading } = useAuth();
   const program = getProgram(slug)!;
 
-  // Retrieve the user's existing enrollment ID.
+  // Load the user's existing enrollment, then load its saved prescriptions.
   const templateDays = useMemo(() => buildSchedule(program), [program]);
+  const [programInstanceId, setProgramInstanceId] = useState<number | null>(null);
+  const [instanceLoading, setInstanceLoading] = useState(true);
+  const [instanceError, setInstanceError] = useState("");
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!user) {
+      setProgramInstanceId(null);
+      setInstanceLoading(false);
+      setInstanceError("Please sign in to access your program prescription.");
+      return;
+    }
+
+    let active = true;
+
+    async function loadProgramInstance() {
+      setInstanceLoading(true);
+      setInstanceError("");
+
+      try {
+        const data = await api<PlannedPrescriptionLookup[]>(
+          "/adaptations/planned-prescriptions",
+        );
+
+        const match = data.find(
+          (entry) =>
+            entry.program_slug === slug &&
+            entry.program_instance_id !== null,
+        );
+
+        if (active) {
+          setProgramInstanceId(match?.program_instance_id ?? null);
+
+          if (!match) {
+            setInstanceError(
+              "No active enrollment was found for this program.",
+            );
+          }
+        }
+      } catch (error) {
+        if (active) {
+          setProgramInstanceId(null);
+          setInstanceError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your program enrollment.",
+          );
+        }
+      } finally {
+        if (active) setInstanceLoading(false);
+      }
+    }
+
+    void loadProgramInstance();
+
+    return () => {
+      active = false;
+    };
+  }, [slug, user, authLoading]);
+
   const {
-    days,
+    prescriptions,
     loading: baselineLoading,
     error: baselineError,
-    programInstanceId,
     refresh,
   } = useProgramPrescription(
-    program,
-    templateDays,
-    user?.id ?? null,
-    authLoading,
+    programInstanceId,
+    authLoading || instanceLoading,
   );
 
-  const day = days.find((d) =>
+  const day = templateDays.find((d) =>
     d.exercises.some((e) => e.key === exKey),
+  );
+
+  const prescription = prescriptions.find(
+    (entry) =>
+      entry.program_week === day?.week &&
+      entry.program_day === day?.day,
   );
 
   // Same order as the program page: core exercises first, then optional ones.
@@ -124,7 +196,7 @@ export default function ExerciseWorkout({
     reps: number | null;
     duration_seconds: number | null;
     weight_kg: number | null;
-    load_basis: string;
+    load_basis: string | null;
     status: "completed" | "skipped";
   };
 
@@ -224,16 +296,26 @@ export default function ExerciseWorkout({
   const [reps, setReps] = useState(0);
   const [actualWeight, setActualWeight] = useState("");
 
-  const prescription = day?.prescription;
-  const targetSets = item?.plannedSets?.length ?? 0;
-  const currentTarget = item?.plannedSets?.[set - 1];
-  const targetReps = currentTarget?.target_duration_seconds ??
-  currentTarget?.target_reps ?? 0;
+  // Match this exercise's prescription sets using its catalog exercise ID.
+  const exercisePrescriptionSets = useMemo(
+    () =>
+      (prescription?.sets ?? [])
+        .filter((plannedSet) => plannedSet.exercise_id === catalogId)
+        .sort((a, b) => a.set_number - b.set_number),
+    [prescription, catalogId],
+  );
+
+  const targetSets = exercisePrescriptionSets.length;
+  const currentTarget = exercisePrescriptionSets[set - 1];
+
+  const targetReps =
+    currentTarget?.target_duration_seconds ??
+    currentTarget?.target_reps ??
+    0;
+
   const isTimed = currentTarget?.target_duration_seconds != null;
   const needsRegression = item?.reps === 0;
   const requiresWeight = currentTarget?.target_weight_kg != null;
-
-
 
   // Reset state when moving to a new exercise.
   useEffect(() => {
@@ -254,7 +336,7 @@ export default function ExerciseWorkout({
     !needsRegression &&
     (isTimed ? elapsed >= targetReps * 1000 : reps >= targetReps);
 
-    function recordSet(status: RecordedSet["status"]): RecordedSet | null {
+  function recordSet(status: RecordedSet["status"]): RecordedSet | null {
     if (!currentTarget || allDone || needsRegression) return null;
 
     const skipped = status === "skipped";
@@ -281,7 +363,7 @@ export default function ExerciseWorkout({
       reps: skipped || isTimed ? null : reps,
       duration_seconds: skipped || !isTimed ? null : seconds,
       weight_kg: weight,
-      load_basis: currentTarget.load_basis,
+      load_basis: currentTarget.load_basis ?? null,
       status,
     };
   }
@@ -303,10 +385,19 @@ export default function ExerciseWorkout({
 
   // ---- finish ----
   async function finish() {
-      if (!item || !day || !prescription || programInstanceId === null ||
-        needsRegression || saving) return;
+    if (
+      !item ||
+      !day ||
+      !prescription ||
+      programInstanceId === null ||
+      needsRegression ||
+      saving
+    ) {
+      return;
+    }
 
     setSaveError("");
+
     const setsToSave = [...completedSets];
 
     if (setComplete && !allDone) {
@@ -333,7 +424,26 @@ export default function ExerciseWorkout({
         }),
       });
 
+      // Save exercise and day progress locally after the backend confirms
+      // the workout record was successfully saved.
       if (user) {
+        const previousProgress = readProgress(user.id, slug);
+        const isLastExerciseOfDay = index === list.length - 1;
+
+        writeProgress(user.id, slug, {
+          ...previousProgress,
+          checked: {
+            ...previousProgress.checked,
+            [item.key]: true,
+          },
+          done: isLastExerciseOfDay
+            ? {
+                ...previousProgress.done,
+                [day.number]: new Date().toISOString(),
+              }
+            : previousProgress.done,
+        });
+
         writeLast(user.id, {
           slug,
           day: day.number,
@@ -355,7 +465,7 @@ export default function ExerciseWorkout({
     }
   }
 
-  if (authLoading || baselineLoading) {
+  if (authLoading || instanceLoading || baselineLoading) {
     return (
       <>
         <Navbar />
@@ -366,13 +476,13 @@ export default function ExerciseWorkout({
     );
   }
 
-  if (baselineError) {
+  if (instanceError || baselineError) {
     return (
       <>
         <Navbar />
         <main className={s.page}>
           <p className={s.banner} role="alert">
-            {baselineError}
+            {instanceError || baselineError}
           </p>
           <button
             type="button"
@@ -400,7 +510,7 @@ export default function ExerciseWorkout({
     );
   }
 
-  if (programInstanceId === null || !prescription || targetSets === 0) {
+  if (programInstanceId === null || !prescription || !catalogId || targetSets === 0) {
     return (
       <>
         <Navbar />
@@ -409,12 +519,13 @@ export default function ExerciseWorkout({
             No saved set targets are available for this exercise.
           </p>
           <Link href={`/programs/${slug}`} className={s.back}>
-           ← Back to program
+            ← Back to program
           </Link>
         </main>
       </>
-    )
+    );
   }
+
   const prev = list[index - 1];
   const next = list[index + 1];
 
@@ -686,18 +797,18 @@ export default function ExerciseWorkout({
                 </span>
               </div>
 
-              <p className={s.reps} role="status" aria-live="polite">
-                {allDone ? (
-                  "All sets recorded"
-                ) : (
-                  <>
-                    {isTimed ? Math.floor(elapsed / 1000) : reps}
-                    <small>
-                      {" / "}{targetReps} {isTimed ? "sec" : "reps"}
-                    </small>
-                  </>
-                )}
-              </p>
+              {allDone ? (
+                <p className={s.completedMessage} role="status" aria-live="polite">
+                  All sets recorded
+                </p>
+              ) : (
+                <p className={s.reps} role="status" aria-live="polite">
+                  {isTimed ? Math.floor(elapsed / 1000) : reps}
+                  <small>
+                    {" / "}{targetReps} {isTimed ? "sec" : "reps"}
+                  </small>
+                </p>
+              )}
 
               {!allDone && !isTimed && (
                 <div>
