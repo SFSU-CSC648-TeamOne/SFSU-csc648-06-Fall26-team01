@@ -24,6 +24,100 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 type Vector3 = [number, number, number];
 
+type SceneCalibration = {
+  position: Vector3;
+  rotation: Vector3;
+  scale: number;
+  cameraPosition: Vector3;
+  cameraTarget: Vector3;
+};
+
+const DEFAULT_CALIBRATION: SceneCalibration = {
+  position: [0, 0, 0],
+  rotation: [0, 0, 0],
+  scale: 1,
+  cameraPosition: [3, 2, 4],
+  cameraTarget: [0, 1, 0],
+};
+
+const EXERCISE_CALIBRATIONS: Record<
+  string,
+  Partial<SceneCalibration>
+> = {
+  "BoxSquat.glb": {
+    position: [-6, -3.3, -3.8],
+    rotation: [0, 0, 0],
+    scale: 2,
+    cameraPosition: [1, 0, 2],
+    cameraTarget: [-6, -1.8, -3.8],
+  },
+    "Plank.glb": {
+    position: [-4, -3.4, 2],
+    rotation: [0, .5, 0],
+    scale: 2,
+    cameraPosition: [0, -2, 2],
+    cameraTarget: [-4, -3, 2],
+    },
+    "Pullup.glb": {
+    position: [0, -3.3, -6],
+    rotation: [-0.1, 0, 0],
+    scale: 2,
+    cameraPosition: [4, -0.5, 0],
+    cameraTarget: [0, -1.3, -6],
+    },
+    "Incline_pushup.glb": {
+    position: [-6, -3.3, -3],
+    rotation: [0, 3, 0],
+    scale: 2,
+    cameraPosition: [-1, -0.8, 1],
+    cameraTarget: [-6, -2.3, -3],
+    },
+  "Scapular_retraction.glb": {
+    position: [0, -3.3, -5],
+    rotation: [-0.1, 0, 0],
+    scale: 2,
+    cameraPosition: [4, -0.5, 0],
+    cameraTarget: [0, -1.3, -6],
+    },
+  "DBBenchpress.glb": {
+    position: [-5, -3.6, -1.8],
+    rotation: [-0.8, 0, 0],
+    scale: 2,
+    cameraPosition: [0, -0.5, 2],
+    cameraTarget: [-5, -2, -1.8],
+    },
+  "BulgarianSplitSquat.glb": {
+    position: [-5, -3.3, -2.3],
+    rotation: [0.2, -0.2, 0],
+    scale: 2,
+    cameraPosition: [0, -0.5, 2],
+    cameraTarget: [-5, -1.8, -1.8],
+    },
+  "DBLateralRaise.glb": {
+    position: [0, -3.4, -4],
+    rotation: [.15, 0, 0],
+    scale: 2,
+    cameraPosition: [0, -0.5, 2],
+    cameraTarget: [0, -1.5, -6],
+    },
+};
+
+function resolveCalibration(
+  animationUrl?: string | null,
+): SceneCalibration {
+  const filename = animationUrl
+    ? decodeURIComponent(
+        animationUrl.split(/[?#]/)[0]
+          .split("/").pop() ?? "",
+      )
+    : "";
+
+  return {
+    ...DEFAULT_CALIBRATION,
+    ...EXERCISE_CALIBRATIONS[filename],
+  };
+}
+
 type ExerciseSceneViewerProps = {
   environmentUrl?: string | null;
   animationUrl?: string | null;
@@ -147,12 +241,24 @@ export default function ExerciseSceneViewer({
   environmentUrl,
   animationUrl,
   animationName,
-  position = [0, 0, 0], // Movement placement
-  rotation = [0, 0, 0], // Orientation
-  scale = 1,            // Size
-  cameraPosition = [3, 2, 4], // Initial viewing position
-  cameraTarget = [0, 1, 0], // Camera rotation center
+  position: positionOverride,
+  rotation: rotationOverride,
+  scale: scaleOverride,
+  cameraPosition: cameraPositionOverride,
+  cameraTarget: cameraTargetOverride,
 }: ExerciseSceneViewerProps) {
+  const calibration = resolveCalibration(animationUrl);
+
+  const position = positionOverride ?? calibration.position;
+  const rotation = rotationOverride ?? calibration.rotation;
+  const scale = scaleOverride ?? calibration.scale;
+
+  const cameraPosition =
+    cameraPositionOverride ?? calibration.cameraPosition;
+
+  const cameraTarget =
+    cameraTargetOverride ?? calibration.cameraTarget;
+
   if (!environmentUrl || !animationUrl) {
     return <MissingFile />;
   }
