@@ -3,6 +3,11 @@
 import { Canvas } from "@react-three/fiber";
 import { Bounds, Center, OrbitControls, useGLTF } from "@react-three/drei";
 import { Component, Suspense, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+
+const SPZViewer = dynamic(() => import("./SPZViewer"), {
+  ssr: false,
+});
 
 function Model({ url }: { url: string }) {
   const { scene } = useGLTF(url);
@@ -51,7 +56,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
           padding: 12,
         }}
       >
-        Could not load this 3D scan file.
+        File not loaded
       </div>
     ) : (
       this.props.children
@@ -59,10 +64,51 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-export default function ScanViewer({ url }: { url: string }) {
+export default function ScanViewer({
+  url,
+}: {
+  url?: string | null;
+}) {
+  if (!url) {
+    return (
+      <div
+        style={{
+          height: 240,
+          display: "grid",
+          placeItems: "center",
+          background: "#0c0e12",
+          color: "#8e98a8",
+          fontSize: 13,
+          textAlign: "center",
+        }}
+      >
+        File not loaded
+      </div>
+    );
+  }
+
+  const path = url.split(/[?#]/)[0].toLowerCase();
+
   return (
     <Boundary key={url}>
-      <Viewer url={url} />
+      {path.endsWith(".spz") ? (
+        <SPZViewer url={url} />
+      ) : path.endsWith(".glb") || path.endsWith(".gltf") ? (
+        <Viewer url={url} />
+      ) : (
+        <div
+          style={{
+            height: 240,
+            display: "grid",
+            placeItems: "center",
+            background: "#0c0e12",
+            color: "#8e98a8",
+            fontSize: 13,
+          }}
+        >
+          File not loaded
+        </div>
+      )}
     </Boundary>
   );
 }

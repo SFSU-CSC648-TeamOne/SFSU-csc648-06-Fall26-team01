@@ -2,12 +2,12 @@
 # listing the filter options, and searching programs by goal and length
 
 from typing import Annotated, Optional
-
 from fastapi import APIRouter, Query
 
 from app.api.deps import DbSession
 from app.models.enums import ExperienceLevel
 from app.schemas.catalog import (
+    ExerciseHowToOut, # newly added to keep only description
     ExerciseOut,
     NamedOut,
     ProgramOut,
@@ -21,7 +21,6 @@ router = APIRouter(tags=["catalog"])
 
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
-
 
 @router.get("/exercises", response_model=Page[ExerciseOut])
 def list_exercises(
@@ -44,21 +43,24 @@ def list_exercises(
     )
     return Page(items=items, total=total, limit=limit, offset=offset)
 
-
 @router.get("/exercises/{exercise_id}", response_model=ExerciseOut)
 def exercise_detail(exercise_id: int, db: DbSession):
     return service.get_exercise(db, exercise_id)
 
+@router.get(
+    "/exercises/{exercise_id}/how-to",
+    response_model=ExerciseHowToOut,
+)
+def exercise_how_to(exercise_id: int, db: DbSession):
+    return service.get_exercise_how_to(db, exercise_id)
 
 @router.get("/equipment", response_model=list[NamedOut])
 def equipment(db: DbSession):
     return service.list_equipment(db)
 
-
 @router.get("/muscle-groups", response_model=list[NamedOut])
 def muscle_groups(db: DbSession):
     return service.list_muscle_groups(db)
-
 
 @router.get("/programs", response_model=Page[ProgramOut])
 def list_programs(
@@ -72,7 +74,6 @@ def list_programs(
         db, goal=goal, max_weeks=max_weeks, limit=limit, offset=offset
     )
     return Page(items=items, total=total, limit=limit, offset=offset)
-
 
 @router.get("/workout-sessions", response_model=Page[WorkoutSummaryOut])
 def list_workout_sessions(
@@ -94,7 +95,6 @@ def list_workout_sessions(
         offset=offset,
     )
     return Page(items=items, total=total, limit=limit, offset=offset)
-
 
 @router.get("/workout-sessions/{session_id}", response_model=WorkoutDetailOut)
 def workout_session_detail(session_id: int, db: DbSession):

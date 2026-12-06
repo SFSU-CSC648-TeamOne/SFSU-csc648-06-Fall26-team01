@@ -7,7 +7,6 @@ class NamedOut(BaseModel):
     id: int  # session_exercise id
     name: str
 
-
 class ExerciseOut(BaseModel):
     id: int  # session_exercise id
     name: str
@@ -23,6 +22,16 @@ class ExerciseOut(BaseModel):
     license_name: Optional[str]
     license_author: Optional[str]
 
+class ExerciseHowToOut(BaseModel):
+    # only keep the HOW TO card and it's description
+    id: int
+    name: str
+    description: Optional[str]
+    primary_muscles: list[str]
+    secondary_muscles: list[str]
+    equipment: list[str]
+    license_name: Optional[str]
+    license_author: Optional[str]
 
 class ProgramOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -33,20 +42,17 @@ class ProgramOut(BaseModel):
     length_weeks: int
     description: Optional[str]
 
-
 class WorkoutSummaryOut(BaseModel):
-    """One planned Workout Session, as shown in the selection list."""
-
+    # one planned Workout Session, as shown in the selection list
     id: int  # session_exercise id
     name: str
     program_id: int
     program_name: str
     goal: str
-    difficulty: str  # the Training Program's experience level
+    difficulty: str  # the training program's experience level
     total_minutes: int  # expected duration
     exercise_count: int
     muscle_groups: list[str]
-
 
 class WorkoutExerciseOut(BaseModel):
     id: int  # session_exercise id
@@ -62,7 +68,6 @@ class WorkoutExerciseOut(BaseModel):
     primary_muscles: list[str]
     model_url: Optional[str] = None  # shows 3D model of exercise if available
     video_url: Optional[str] = None  # demo video if available
-
 
 class WorkoutDetailOut(WorkoutSummaryOut):
     guidance: Optional[str]
