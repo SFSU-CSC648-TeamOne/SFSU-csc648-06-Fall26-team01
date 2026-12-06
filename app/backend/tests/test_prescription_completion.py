@@ -6,7 +6,7 @@ from app.models.program_instance import ProgramInstance
 from app.services.program_targets import CATALOG_EXERCISE_IDS
 
 BW_RESULTS = [
-    {"exercise_id": "push-up", "value": 12, "load_kg": None},
+    {"exercise_id": "incline-push-up", "value": 12, "load_kg": None},
     {"exercise_id": "bodyweight-squat", "value": 12, "load_kg": None},
     {"exercise_id": "plank", "value": 40, "load_kg": None},
 ]

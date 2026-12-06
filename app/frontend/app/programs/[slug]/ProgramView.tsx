@@ -1,165 +1,172 @@
-
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "../programs.module.css";
 import Navbar from "../../../components/Navbar";
-import { api, useAuth } from "../../../lib/auth";
+import AdaptationRecommendations from "../../../components/AdaptationRecommendations";
+import cardStyles from "../exerciseCards.module.css";
+import { useAuth } from "../../../lib/auth";
+import type { DayWithPrescription, PlannedSet } from "../prescription";
 import {
-  readProgress,
+  readLast,
   writeLast,
-  type ProgState,
 } from "../../../lib/programProgress";
 import {
   type Program,
   type ScheduledDay,
+  WEEKS,
   minutesRange,
 } from "../programsData";
 import { useProgramPrescription } from "../useProgramPrescription";
 
-type Props = {
-  program: Program;
-  days: ScheduledDay[];
-};
-
+type Props = { program: Program; days: ScheduledDay[] };
 type View = "daily" | "list";
 
-type PlannedPrescriptionLookup = {
-  program_instance_id: number | null;
-  program_slug: string;
-};
 
 export default function ProgramView({ program, days: templateDays }: Props) {
   const { user, loading: authLoading } = useAuth();
-
-  const [programInstanceId, setProgramInstanceId] = useState<number | null>(null);
-  const [instanceLoading, setInstanceLoading] = useState(true);
-  const [instanceError, setInstanceError] = useState("");
-
-  const [progress, setProgress] = useState<ProgState>({
-    done: {},
-    checked: {},
-  });
-
-  const [selected, setSelected] = useState(1);
-  const [view, setView] = useState<View>("daily");
-  const [weekFilter, setWeekFilter] = useState<number | "all">(1);
-
-  useEffect(() => {
-    if (authLoading) return;
-
-    if (!user) {
-      setProgramInstanceId(null);
-      setInstanceLoading(false);
-      return;
-    }
-
-    let active = true;
-
-    async function loadEnrollment() {
-      setInstanceLoading(true);
-      setInstanceError("");
-
-      try {
-        const result = await api<PlannedPrescriptionLookup[]>(
-          "/adaptations/planned-prescriptions"
-        );
-
-        const match = result.find(
-          (entry) =>
-            entry.program_slug === program.slug &&
-            entry.program_instance_id !== null
-        );
-
-        if (active) {
-          setProgramInstanceId(match?.program_instance_id ?? null);
-        }
-      } catch (error) {
-        if (active) {
-          setInstanceError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load your program enrollment."
-          );
-        }
-      } finally {
-        if (active) setInstanceLoading(false);
-      }
-    }
-
-    void loadEnrollment();
-
-    return () => {
-      active = false;
-    };
-  }, [program.slug, user, authLoading]);
-
-  useEffect(() => {
-    if (!user || typeof window === "undefined") return;
-    setProgress(readProgress(user.id, program.slug));
-  }, [user, program.slug]);
-
   const {
-    prescriptions,
-    loading,
-    error,
+    days,
+    schedule,
+    baseline,
+    loading: baselineLoading,
+    error: baselineError,
+    programInstanceId,
+    completedPrescriptionIds,
+    completionError,
+    refreshError,
     refresh,
   } = useProgramPrescription(
-    programInstanceId,
-    authLoading || instanceLoading
+    program,
+    templateDays,
+    user?.id ?? null,
+    authLoading,
   );
 
-  const day = templateDays.find((item) => item.number === selected);
-  const [minMinutes, maxMinutes] = minutesRange(templateDays);
+  const uid = user?.id ?? "guest"; // progress is stored per user, so two people on one browser do not mix
+  const [view, setView] = useState<View>("daily");
+  const [selected, setSelected] = useState(1);
+  const [weekFilter, setWeekFilter] = useState<number | "all">(1);
+  const [showMore, setShowMore] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const stripRef = useRef<HTMLDivElement>(null);
 
-  const currentPrescription = prescriptions.find(
-    (item) =>
-      item.program_week === day?.week &&
-      item.program_day === day?.day
-  );
+  // Load this user's progress and restore the day/view they were on last time in this program.
+  useEffect(() => {
+    if (authLoading) return;
+    const last = readLast(uid);
+    if (last && last.slug === program.slug) {
+      setSelected(Math.min(Math.max(1, last.day), days.length));
+      setView(last.view);
+      setWeekFilter(last.week);
+    }
+    setLoaded(true);
+  }, [authLoading, uid, program.slug, days.length]);
 
-  const listDays = templateDays.filter(
-    (item) => weekFilter === "all" || item.week === weekFilter
-  );
+  useEffect(() => {
+    if (!loaded) return;
+  }, [loaded, uid, program.slug]);
 
-  function rememberDay(dayNumber: number) {
-    if (!user) return;
-
-    writeLast(user.id, {
+  // Remember the program tab the user is on, for "Continue where you left off".
+  useEffect(() => {
+    if (!loaded) return;
+    writeLast(uid, {
       slug: program.slug,
-      day: dayNumber,
+      day: selected,
       view,
       week: weekFilter,
     });
+  }, [selected, view, weekFilter, loaded, uid, program.slug]);
+
+  const day = days[selected - 1];
+  const [minMin, maxMin] = useMemo(() => minutesRange(days), [days]);
+
+  const completedIds = new Set(completedPrescriptionIds);
+  const isDayComplete = (day: DayWithPrescription) =>
+    !day.rest &&
+    day.prescription !== undefined &&
+    completedIds.has(day.prescription.id);
+
+  const completedCount = days.filter(isDayComplete).length;
+  const totalWorkouts = days.filter(
+    (day) => !day.rest && day.prescription !== undefined,
+  ).length;
+  const isEnrollmentFinished =
+    schedule.length > 0 &&
+    schedule.every(
+      ({ status }) => status === "completed" || status === "skipped",
+    );
+
+  const core = day.exercises.filter((e) => e.role === "core");
+  const optional = day.exercises.filter((e) => e.role === "accessory");
+
+  function scrollStrip(dir: 1 | -1) {
+    stripRef.current?.scrollBy({ left: dir * 280, behavior: "smooth" });
   }
 
-  function isDone(dayNumber: number) {
-    return Boolean(progress.done[dayNumber]);
+  function openDay(n: number) {
+    setSelected(n);
+    setView("daily");
+    if (typeof window !== "undefined")
+      window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (authLoading || instanceLoading || loading) {
+  const listDays = days.filter(
+    (d) => weekFilter === "all" || d.week === weekFilter,
+  );
+  const weeks = weekFilter === "all" ? [1, 2, 3, 4] : [weekFilter];
+
+  if (authLoading || baselineLoading) {
     return (
       <>
         <Navbar />
         <main className={styles.page}>
-          <p className={styles.banner}>Loading your training program...</p>
+          <p className={styles.banner}>Loading your training prescription...</p>
         </main>
       </>
     );
   }
-
-  if (instanceError || error) {
+ /** if the user is logged in and there's a baseline error,
+  * the user must be logged in to see their assessment and 
+  * targets. Display an error message.
+  * if the user is logged in and there's no baseline, prompt the 
+  * user to complete their initial assessment before beginning 
+  * training. 
+  */
+  if (user && baselineError) {
     return (
       <>
         <Navbar />
         <main className={styles.page}>
           <p className={styles.banner} role="alert">
-            {instanceError || error}
+            {baselineError}
           </p>
-          <button className={styles.btnPrimary} onClick={refresh}>
-            Try Again
+          <button type="button" className={styles.btnPrimary} onClick={refresh}>
+            Retry
           </button>
+        </main>
+      </>
+    );
+  }
+
+  if (user && programInstanceId === null) {
+    return (
+      <>
+        <Navbar />
+        <main className={styles.page}>
+          <p className={styles.kicker}>No active training plan</p>
+
+          <h1 className={styles.h1}>Set up your training plan</h1>
+          <p className={styles.lead}>
+            Complete your {program.fullName} assessment to generate your plan.
+          </p>
+          <Link
+            href={`/assessment/${program.slug}`}
+            className={styles.btnPrimary}
+          > {baseline ? "Retake assessment" : "Take initial assessment"} →
+          </Link>
         </main>
       </>
     );
@@ -174,54 +181,103 @@ export default function ProgramView({ program, days: templateDays }: Props) {
         </Link>
 
         <div className={styles.layout}>
+          {/* Left info card */}
           <aside className={styles.info}>
             <div className={styles.hero} aria-hidden="true">
               <span className={styles.heroCode}>{program.name}</span>
             </div>
-
             <dl className={styles.stats}>
               <div>
                 <dt>Duration</dt>
-                <dd>{templateDays.length} days</dd>
+                <dd>{WEEKS * 5} days</dd>
               </div>
               <div>
                 <dt>Per day</dt>
-                <dd>{minMinutes}-{maxMinutes} min</dd>
+                <dd>
+                  {minMin}-{maxMin} min
+                </dd>
               </div>
             </dl>
-
             <p className={styles.equipLine}>
               <span className={styles.label}>Equipment</span>
               {program.equipment.join(" · ")}
             </p>
-
             <h2 className={styles.label}>Details</h2>
-            <p className={styles.details}>{program.description}</p>
+            <p className={styles.details}>
+              {showMore
+                ? program.description
+                : program.description.slice(0, 90) + "..."}{" "}
+              <button
+                className={styles.linkBtn}
+                onClick={() => setShowMore((s) => !s)}
+              >
+                {showMore ? "Show less" : "Read more"}
+              </button>
+            </p>
 
+            {(programInstanceId === null || isEnrollmentFinished) && (
+              <div style={{ margin: "20px 0" }}>
+                <Link href={`/assessment/${program.slug}`} className={styles.back}>
+                  {isEnrollmentFinished ? "Start another run" : "Take initial assessment"} →
+                </Link>
+              </div>
+            )}
+            
+            {completionError && (
+              <div role="alert">
+                <p className={styles.banner}>{completionError}</p>
+                <button type="button" className={styles.btnPrimary} onClick={refresh}>
+                  Retry progress
+                </button>
+              </div>
+            )}
+            {totalWorkouts > 0 && !completionError && (
             <div className={styles.progressWrap}>
-              <span className={styles.label}>Program progress</span>
-              <p>
-                {Object.keys(progress.done).length} training days completed
-                out of 20
-              </p>
+              <div className={styles.progressTop}>
+                <span className={styles.label}>Progress</span>
+                <span>
+                  {completedCount}/{totalWorkouts} days
+                </span>
+              </div>
+              <div className={styles.bar}>
+                <div
+                  className={styles.barFill}
+                  style={{ width: `${(completedCount / totalWorkouts) * 100}%` }}
+                />
+              </div>
             </div>
+            )}
+
+            {isEnrollmentFinished && (
+              <Link
+                href={`/programs/${program.slug}/summary`}
+                className={styles.btnPrimary}
+                style={{ display: "inline-block", marginTop: 16 }}
+              >
+                View Program Summary →
+              </Link>
+            )}
           </aside>
 
+          {/* Right content */}
           <section className={styles.content}>
             <div className={styles.titleRow}>
               <h1 className={styles.h1}>
                 {program.name}{" "}
                 <span className={styles.accent}>{program.fullName}</span>
               </h1>
-
-              <div className={styles.toggle}>
+              <div className={styles.toggle} role="tablist" aria-label="View">
                 <button
+                  role="tab"
+                  aria-selected={view === "daily"}
                   className={view === "daily" ? styles.toggleOn : ""}
                   onClick={() => setView("daily")}
                 >
                   Daily
                 </button>
                 <button
+                  role="tab"
+                  aria-selected={view === "list"}
                   className={view === "list" ? styles.toggleOn : ""}
                   onClick={() => setView("list")}
                 >
@@ -232,154 +288,305 @@ export default function ProgramView({ program, days: templateDays }: Props) {
 
             {view === "daily" ? (
               <>
-                <div className={styles.strip}>
-                  {templateDays.map((item) => (
-                    <button
-                      key={item.number}
-                      className={
-                        item.number === selected
-                          ? styles.dayTabOn
-                          : styles.dayTab
-                      }
-                      onClick={() => {
-                        setSelected(item.number);
-                        rememberDay(item.number);
-                      }}
-                    >
-                      {isDone(item.number) ? "✓ " : ""}
-                      Day {item.number}
-                    </button>
-                  ))}
+                <div className={styles.stripWrap}>
+                  <button
+                    className={styles.arrow}
+                    onClick={() => scrollStrip(-1)}
+                    aria-label="Scroll days left"
+                  >
+                    ‹
+                  </button>
+                  <div className={styles.strip} ref={stripRef}>
+                    {days.map((d) => (
+                      <button
+                        key={d.number}
+                        className={[
+                          styles.dayTab,
+                          d.number === selected ? styles.dayTabOn : "",
+                          d.rest ? styles.dayTabRest : "",
+                          isDayComplete(d) ? styles.dayTabDone : "",
+                        ].join(" ")}
+                        onClick={() => setSelected(d.number)}
+                        aria-current={d.number === selected}
+                      >
+                        {d.rest ? "Rest Day" : `Day ${d.number}`}
+                        {isDayComplete(d) && (
+                          <span aria-label="completed"> ✓</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className={styles.arrow}
+                    onClick={() => scrollStrip(1)}
+                    aria-label="Scroll days right"
+                  >
+                    ›
+                  </button>
                 </div>
 
-                {day && (
-                  <div className={styles.dayCard}>
-                    <div className={styles.dayHead}>
-                      <p className={styles.kicker}>
-                        Week {day.week} · Day {day.number}
-                      </p>
-                      <h2 className={styles.h2}>
-                        {day.rest ? "Rest Day" : `Day ${day.number}'s Workout`}
-                      </h2>
-                      {!day.rest && (
-                        <p className={styles.meta}>{day.title}</p>
-                      )}
-                      {isDone(day.number) && (
-                        <p role="status">✓ Workout completed</p>
-                      )}
-                    </div>
-
-                    {day.rest ? (
-                      <div className={styles.restBox}>
-                        <p>Recovery is part of the plan. Take time to rest and recover.</p>
+                <div className={styles.dayCard}>
+                  <div className={styles.dayHead}>
+                    <p className={styles.kicker}>
+                      Week {day.week} · Day {day.number}
+                    </p>
+                    <h2 className={styles.h2}>
+                      {day.rest ? "Rest Day" : `Day ${day.number}'s Workout`}
+                    </h2>
+                    {refreshError && (
+                      <div role="alert">
+                        <p className={styles.banner}>{refreshError}</p>
+                        <button type="button" className={styles.btnPrimary} onClick={refresh}>
+                          Retry loading targets
+                        </button>
                       </div>
-                    ) : currentPrescription ? (
-                      <>
-                        <h3 className={styles.h2}>Prescribed Sets</h3>
-                        {currentPrescription.sets.map((set) => (
-                          <div key={set.id} className={styles.workoutCard}>
-                            <p>Exercise ID: {set.exercise_id}</p>
-                            <p>Set {set.set_number}</p>
-                            {set.target_reps !== null && (
-                              <p>Target reps: {set.target_reps}</p>
-                            )}
-                            {set.target_duration_seconds !== null && (
-                              <p>Target duration: {set.target_duration_seconds} seconds</p>
-                            )}
-                            {set.target_weight_kg !== null && (
-                              <p>Target weight: {set.target_weight_kg} kg</p>
-                            )}
-                            {set.is_optional && <p>Optional set</p>}
-                          </div>
-                        ))}
-                        <Link
-                          href={`/workouts/active?sessionId=${currentPrescription.workout_session_id}&prescriptionId=${currentPrescription.id}`}
-                          className={styles.btnPrimary}
-                        >
-                          Start Workout →
-                        </Link>
-                      </>
-                    ) : (
-                      <p className={styles.banner}>
-                        No saved prescription was found for this training day.
-                      </p>
                     )}
+
+                    {!day.rest &&
+                      day.prescription?.status === "planned" &&
+                      programInstanceId !== null && (
+                        <AdaptationRecommendations
+                          key={day.prescription.id}
+                          prescriptionId={day.prescription.id}
+                          programInstanceId={programInstanceId}
+                          onApplied={refresh}
+                        />
+                      )}
                   </div>
-                )}
+
+                  {day.rest ? (
+                    <div className={styles.restBox}>
+                      <p>
+                        Recovery is part of the plan. Walk, stretch or sleep
+                        well. Your next workout is Day{" "}
+                        {day.number + 1 <= 28 ? day.number + 1 : day.number}.
+                      </p>
+                    </div>
+                  ) : (
+                    <ol className={styles.timeline}>
+                      {core.map((e) => (
+                        <TimelineItem
+                          key={e.key}
+                          e={e}
+                          slug={program.slug}
+                          enrolled={!!programInstanceId}
+                        />
+                      ))}
+                      {isDayComplete(day) && (
+                        <li className={styles.pillRow}>
+                          <span className={styles.pillDone}>
+                            Workout Complete
+                          </span>
+                        </li>
+                      )}
+                      {optional.length > 0 && (
+                        <li className={styles.pillRow}>
+                          <span className={styles.pillOpt}>Optional</span>
+                        </li>
+                      )}
+                      {optional.map((e) => (
+                        <TimelineItem
+                          key={e.key}
+                          e={e}
+                          slug={program.slug}
+                          enrolled={!!programInstanceId}
+                        />
+                      ))}
+                    </ol>
+                  )}
+
+                  {isDayComplete(day) && day.number < days.length && (
+                    <div className={styles.completeRow}>
+                      <button
+                        type="button"
+                        className={styles.btnPrimary}
+                        onClick={() => openDay(day.number + 1)}
+                      >
+                        Next Day →
+                      </button>
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
               <>
                 <div className={styles.pills}>
-                  {[1, 2, 3, 4].map((week) => (
+                  {[1, 2, 3, 4].map((w) => (
                     <button
-                      key={week}
-                      className={weekFilter === week ? styles.pillOn : styles.pill}
-                      onClick={() => setWeekFilter(week)}
+                      key={w}
+                      className={weekFilter === w ? styles.pillOn : styles.pill}
+                      onClick={() => setWeekFilter(w)}
                     >
-                      WEEK {week}
+                      WEEK {w}
                     </button>
                   ))}
                   <button
-                    className={weekFilter === "all" ? styles.pillOn : styles.pill}
+                    className={
+                      weekFilter === "all" ? styles.pillOn : styles.pill
+                    }
                     onClick={() => setWeekFilter("all")}
                   >
                     VIEW ALL
                   </button>
                 </div>
+                <p className={styles.banner}>
+                  This list view is an overview for planning purposes. Go back
+                  to{" "}
+                  <button
+                    className={styles.linkBtn}
+                    onClick={() => setView("daily")}
+                  >
+                    Daily View
+                  </button>{" "}
+                  to train.
+                </p>
 
-                <div className={styles.listGrid}>
-                  {listDays.map((item) => {
-                    const prescription = prescriptions.find(
-                      (entry) =>
-                        entry.program_week === item.week &&
-                        entry.program_day === item.day
-                    );
-
-                    return (
-                      <div key={item.number} className={styles.listCard}>
-                        <h4>
-                          {isDone(item.number) ? "✓ " : ""}
-                          Day {item.number}
-                        </h4>
-                        <p className={styles.metaSmall}>Week {item.week}</p>
-
-                        {item.rest ? (
-                          <p>Rest Day</p>
-                        ) : prescription ? (
-                          <>
-                            <p>{prescription.sets.length} prescribed sets</p>
-                            <Link
-                              href={`/workouts/active?sessionId=${prescription.workout_session_id}&prescriptionId=${prescription.id}`}
-                              className={styles.btnPrimary}
+                {weeks.map((w) => (
+                  <div key={w}>
+                    {weekFilter === "all" && (
+                      <h3 className={styles.weekHead}>Week {w}</h3>
+                    )}
+                    <div className={styles.listGrid}>
+                      {listDays
+                        .filter((d) => d.week === w)
+                        .map((d) =>
+                          d.rest ? (
+                            <div
+                              key={d.number}
+                              className={`${styles.listCard} ${styles.listRest}`}
                             >
-                              Start Workout →
-                            </Link>
-                          </>
-                        ) : (
-                          <p>Prescription unavailable</p>
+                              <h4>Day {d.number}</h4>
+                              <p className={styles.restTitle}>Rest Day</p>
+                              <p className={styles.metaSmall}>
+                                Recover and stretch lightly
+                              </p>
+                            </div>
+                          ) : (
+                            <div
+                              key={d.number}
+                              className={`${styles.listCard} ${cardStyles.listCardLive}`}
+                            >
+                              <button
+                                className={cardStyles.listOpen}
+                                onClick={() => openDay(d.number)}
+                              >
+                                <h4>
+                                  Day {d.number}
+                                  {isDayComplete(d) && (
+                                    <span className={styles.tick}> ✓</span>
+                                  )}
+                                </h4>
+                                <p className={styles.metaSmall}>
+                                  {d.exercises.length} Workouts |{" "}
+                                  {d.totalMinutes} Mins · {d.title}
+                                </p>
+                              </button>
+                              <div className={styles.thumbs}>
+                                {d.exercises.map((e) => (
+                                  <Link
+                                    key={e.key}
+                                    href={`/programs/${program.slug}/exercise/${e.key}`}
+                                    className={`${styles.thumb} ${cardStyles.thumbBtn}`}
+                                    title={`Open ${e.exercise.name}`}
+                                    aria-label={`Open ${e.exercise.name} workout page`}
+                                  >
+                                    {e.exercise.name
+                                      .split(" ")
+                                      .map((s) => s[0])
+                                      .join("")
+                                      .slice(0, 2)}
+                                  </Link>
+                                ))}
+                              </div>
+                            </div>
+                          ),
                         )}
-
-                        {!item.rest && (
-                          <button
-                            className={styles.linkBtn}
-                            onClick={() => {
-                              setSelected(item.number);
-                              setView("daily");
-                              rememberDay(item.number);
-                            }}
-                          >
-                            View Day
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                    </div>
+                  </div>
+                ))}
               </>
             )}
           </section>
         </div>
       </main>
     </>
+  );
+}
+
+type Ex = DayWithPrescription["exercises"][number];
+function formatTarget(set: PlannedSet): string {
+  const effort = set.target_duration_seconds !== null
+    ? `${set.target_duration_seconds} sec`
+    : set.target_reps !== null
+      ? `${set.target_reps} reps`
+      : "Target unavailable";
+  return set. target_weight_kg !== null
+    ? `${effort} at ${set.target_weight_kg} kg`
+    : effort;
+}
+function TimelineItem({
+  e,
+  slug,
+  enrolled,
+  optional,
+}: {
+  e: Ex;
+  slug: string;
+  enrolled: boolean;
+  optional?: boolean;
+}) {
+  const router = useRouter();
+  const open = () => router.push(`/programs/${slug}/exercise/${e.key}`);
+  return (
+    <li className={styles.tItem}>
+      <span className={styles.marker} aria-hidden="true"/>
+      {/* The whole card opens this exercise's own workout page. */}
+      <div
+        className={`${styles.workoutCard} ${cardStyles.cardClickable}`}
+        role="link"
+        tabIndex={0}
+        aria-label={`Open ${e.exercise.name} workout page`}
+        onClick={open}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            open();
+          }
+        }}
+      >
+        <div className={styles.cardThumb} aria-hidden="true">
+          {e.exercise.name
+            .split(" ")
+            .map((s) => s[0])
+            .join("")
+            .slice(0, 2)}
+          <span className={styles.badge}>{e.minutes} min</span>
+          <span className={cardStyles.play}>▶</span>
+        </div>
+        <div className={styles.cardBody}>
+          <h3>
+            {e.exercise.name}
+            {optional && <span className={styles.optTag}> optional</span>}
+          </h3>
+          <p>
+            {enrolled
+              ? e.plannedSets?.length
+                ? e.plannedSets
+                    .map((set) => `Set ${set.set_number}: ${formatTarget(set)}`)
+                    .join(" · ")
+                : "Saved targets unavailable"
+              : `${e.sets} sets × ${e.reps} ${
+                  e.exercise.id === "plank" || e.exercise.id === "wall-sit" ? "sec" : "reps"
+                }`}
+            {" · "}
+            {e.exercise.muscle}
+          </p>
+          <p className={styles.equip}>{e.exercise.equipment}</p>
+        </div>
+        <span className={styles.info2} aria-hidden="true">
+          →
+        </span>
+      </div>
+    </li>
   );
 }
