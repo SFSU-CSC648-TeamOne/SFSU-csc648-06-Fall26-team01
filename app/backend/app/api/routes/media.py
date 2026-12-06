@@ -17,6 +17,7 @@ def _out(model: ExerciseModel, name: str) -> ExerciseModelOut:
         exercise_id=model.exercise_id,
         exercise_name=name,
         model_url=model.model_url,
+        animation_url=model.animation_url,
         video_url=model.video_url,
         animation_name=model.animation_name,
         credit=model.credit,

@@ -9,6 +9,9 @@ import WorkoutMain from "../components/WorkoutMain";
 import Navbar from "../components/Navbar";
 import LandingAuthButtons from "../components/LandingAuthButtons";
 
+const STORAGE_URL =
+  "https://fapktwxbhoohkvbzmjgl.supabase.co/storage/v1/object/public/models/";
+
 const features = [
   {
     number: "01",
@@ -207,8 +210,8 @@ export default function HomePage() {
           </h2>
 
           <p>
-            Explore exercise equipment in 3D and watch demonstrations to learn
-            proper exercise technique.
+            Explore interactive 3D exercise demonstrations and
+            recorded movements to review proper exercise technique.
           </p>
         </div>
 
@@ -234,30 +237,39 @@ export default function HomePage() {
 
             <div className="demo-video">
               <video controls preload="metadata" playsInline>
-                <source src="/about/demo_one.mp4" type="video/mp4" />
+                <source
+                  src={`${STORAGE_URL}BoxSquat.mp4`}
+                  type="video/mp4"
+                />
                 Your browser does not support this video.
               </video>
 
               <div className="video-info">
                 <span>DEMO / 01</span>
-                <h3>Hercules Squat</h3>
+                <h3>Box Squat</h3>
                 <p>
-                  Watch the movement and review the exercise technique in the
-                  3D scanned room.
+                  Review squat technique, controlled descent,
+                  and proper positioning.
                 </p>
               </div>
             </div>
 
             <div className="demo-video">
               <video controls preload="metadata" playsInline>
-                <source src="/about/demo_two.mp4" type="video/mp4" />
+                <source
+                  src={`${STORAGE_URL}BulgarianSplitSquat.mp4`}
+                  type="video/mp4"
+                />
                 Your browser does not support this video.
               </video>
 
               <div className="video-info">
                 <span>DEMO / 02</span>
-                <h3>Pistol Squat Jesus</h3>
-                <p>Follow the demonstration to understand the movement.</p>
+                <h3>Bulgarian Split Squat</h3>
+                <p>
+                  Review unilateral leg training, balance,
+                  and controlled movement.
+                </p>
               </div>
             </div>
           </div>

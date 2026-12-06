@@ -13,10 +13,10 @@ import pytest
 from app.models import Exercise
 from app.services.program_targets import CATALOG_EXERCISE_IDS
 
-PUSH_UP = CATALOG_EXERCISE_IDS["push-up"]
+PUSH_UP = CATALOG_EXERCISE_IDS["incline-push-up"]
 
 BW_RESULTS = [
-    {"exercise_id": "push-up", "value": 12, "load_kg": None},
+    {"exercise_id": "incline-push-up", "value": 12, "load_kg": None},
     {"exercise_id": "bodyweight-squat", "value": 12, "load_kg": None},
     {"exercise_id": "plank", "value": 40, "load_kg": None},
 ]

@@ -14,15 +14,15 @@ LDW = get_program_definition("ldw")
 
 def bw_results(push=12, squat=12, plank=40):
     return [
-        {"exercise_id": "push-up", "value": push, "load_kg": None},
+        {"exercise_id": "incline-push-up", "value": push, "load_kg": None},
         {"exercise_id": "bodyweight-squat", "value": squat, "load_kg": None},
         {"exercise_id": "plank", "value": plank, "load_kg": None},
     ]
 
 def ldw_results(bench=8, squat=8, rdl=8, load=40.0):
     return [
-        {"exercise_id": "barbell-bench-press", "value": bench, "load_kg": load},
-        {"exercise_id": "barbell-back-squat", "value": squat, "load_kg": load},
+        {"exercise_id": "dumbbell-bench-press", "value": bench, "load_kg": load},
+        {"exercise_id": "box-squat", "value": squat, "load_kg": load},
         {"exercise_id": "romanian-deadlift", "value": rdl, "load_kg": load},
     ]
 
@@ -48,13 +48,13 @@ def test_every_week_day_and_exercise_gets_a_target():
 def test_anchor_reps_follow_half_of_the_tested_reps():
     # 12 tested reps -> 6 starting reps, scaled by the week scheme (10,12,10,12 reps)
     targets = compute_targets(BW, bw_results(push=12))
-    assert targets[(1, 1, "push-up")].target_reps == 6
-    assert targets[(2, 1, "push-up")].target_reps == 7  # round(6 * 1.2) = 7
-    assert targets[(1, 1, "push-up")].set_count == 3
+    assert targets[(1, 1, "incline-push-up")].target_reps == 6
+    assert targets[(2, 1, "incline-push-up")].target_reps == 7  # round(6 * 1.2) = 7
+    assert targets[(1, 1, "incline-push-up")].set_count == 3
 
 def test_low_baseline_uses_two_sets():
     targets = compute_targets(BW, bw_results(push=5))
-    assert targets[(1, 1, "push-up")].set_count == 2
+    assert targets[(1, 1, "incline-push-up")].set_count == 2
 
 def test_plank_is_timed_half_of_the_tested_seconds():
     spec = compute_targets(BW, bw_results(plank=40))[(1, 1, "plank")]
@@ -74,7 +74,7 @@ def test_plank_target_is_clamped():
     )
 
 def test_zero_baseline_is_flagged_and_stored_with_a_minimum():
-    spec = compute_targets(BW, bw_results(push=0))[(1, 1, "push-up")]
+    spec = compute_targets(BW, bw_results(push=0))[(1, 1, "incline-push-up")]
     assert spec.regression_needed is True
     assert spec.target_reps == 1
 
@@ -99,7 +99,7 @@ def test_bodyweight_program_never_has_a_weight():
 def test_loaded_program_uses_the_tested_weight_only_for_tested_lifts():
     targets = compute_targets(LDW, ldw_results(load=42.5))
 
-    bench = targets[(1, 1, "barbell-bench-press")]
+    bench = targets[(1, 1, "dumbbell-bench-press")]
     assert bench.load_basis == "external"
     assert bench.target_weight_kg == Decimal("42.50")
 
@@ -110,4 +110,24 @@ def test_loaded_program_uses_the_tested_weight_only_for_tested_lifts():
 
 def test_loaded_lift_without_a_recorded_load_has_no_weight_target():
     targets = compute_targets(LDW, ldw_results(load=0))
-    assert targets[(1, 1, "barbell-bench-press")].load_basis == "none"
+    assert targets[(1, 1, "dumbbell-bench-press")].load_basis == "none"
+
+def test_loaded_program_pull_up_uses_bodyweight():
+    targets = compute_targets(LDW, ldw_results())
+    spec = targets[(1, 2, "pull-up")]
+
+    assert spec.load_basis == "bodyweight"
+    assert spec.target_weight_kg is None
+
+def test_bulgarian_split_squat_respects_program_loading():
+    bw_targets = compute_targets(BW, bw_results())
+    ldw_targets = compute_targets(LDW, ldw_results())
+
+    bw_spec = bw_targets[(1, 2, "bulgarian-split-squat")]
+    ldw_spec = ldw_targets[(1, 3, "bulgarian-split-squat")]
+
+    assert bw_spec.load_basis == "bodyweight"
+    assert bw_spec.target_weight_kg is None
+
+    assert ldw_spec.load_basis == "none"
+    assert ldw_spec.target_weight_kg is None

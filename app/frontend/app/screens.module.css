@@ -192,6 +192,26 @@
   font-size: 13px;
 }
 
+/* Assessment back navigation */
+.assessmentBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid rgba(244, 241, 234, .2);
+  border-radius: 8px;
+  color: var(--off-white);
+  text-decoration: none;
+  font-size: 13px;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.assessmentBack:hover {
+  background: rgba(79, 124, 255, .12);
+  border-color: var(--blue);
+}
+
 .swap {
   margin-top: 22px;
   color: var(--slate);
@@ -350,14 +370,18 @@ a.row:hover {
 
 .exGrid {
   display: grid;
-  grid-template-columns: 1.15fr .85fr;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
   gap: 20px;
 }
 
 .scanGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.scanGridStatic {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Scan components */
@@ -379,12 +403,21 @@ a.row:hover {
 
 .scanBox {
   height: 240px;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   text-align: center;
   color: var(--slate);
   font-size: 12px;
   padding: 12px;
+}
+
+/* Main demonstration loading and unavailable states */
+
+.mediaToggle + .scanBox {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
 }
 
 .scanCap {
@@ -400,6 +433,56 @@ a.row:hover {
 
 .scanCap small {
   color: var(--slate);
+}
+
+/* Exercise demonstration mode selection */
+
+.mediaToggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--graphite);
+  border-top: 1px solid rgba(244, 241, 234, .1);
+  border-bottom: 1px solid rgba(244, 241, 234, .1);
+}
+
+.mediaToggleButton,
+.mediaToggleActive {
+  min-height: 44px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(244, 241, 234, .14);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background .15s ease,
+    border-color .15s ease;
+}
+
+.mediaToggleButton {
+  background: transparent;
+  color: var(--slate);
+}
+
+.mediaToggleActive {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.mediaToggleButton:hover {
+  background: rgba(79, 124, 255, .12);
+  border-color: var(--blue);
+  color: var(--off-white);
+}
+
+.mediaToggle button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .video {
@@ -486,4 +569,61 @@ a.row:hover {
   .scanGrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Improved readability for login, signup, and account forms */
+.page .field label {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  margin-bottom: 10px;
+  color: #d6dce8;
+}
+
+.page .input {
+  font-size: 18px;
+  padding: 16px;
+  line-height: 1.5;
+  color: #171a22;
+  background: #f1f4fc;
+}
+
+.page .input::placeholder {
+  color: #687386;
+  opacity: 1;
+}
+
+.page .btn {
+  font-size: 15px;
+  padding: 18px 20px;
+  color: #ffffff;
+}
+
+.page .swap {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #d0d7e3;
+}
+
+.page .swap a {
+  color: #8da8ff;
+}
+
+.page .kicker {
+  font-size: 15px;
+  color: #c5cedd;
+}
+
+.page .error {
+  color: #ff8585;
+}
+
+/* Larger feature card numbers */
+.feature-number {
+  display: inline-block;
+  color: #8da8ff;
+  font-family: "DM Mono", monospace;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
 }
