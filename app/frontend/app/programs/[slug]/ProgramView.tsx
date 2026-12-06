@@ -8,7 +8,7 @@ import Navbar from "../../../components/Navbar";
 import AdaptationRecommendations from "../../../components/AdaptationRecommendations";
 import cardStyles from "../exerciseCards.module.css";
 import { useAuth } from "../../../lib/auth";
-import type { DayWithPrescription, PlannedSet } from "../prescription";
+import { type DayWithPrescription, type PlannedSet, loggedExerciseKeys } from "../prescription";
 import {
   readLast,
   writeLast,
@@ -82,6 +82,11 @@ export default function ProgramView({ program, days: templateDays }: Props) {
 
   const day = days[selected - 1];
   const [minMin, maxMin] = useMemo(() => minutesRange(days), [days]);
+
+  const loggedKeys = useMemo(
+    () => loggedExerciseKeys(day, schedule),
+    [day, schedule],
+  );
 
   const completedIds = new Set(completedPrescriptionIds);
   const isDayComplete = (day: DayWithPrescription) =>
@@ -370,6 +375,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                           e={e}
                           slug={program.slug}
                           enrolled={!!programInstanceId}
+                          checked={loggedKeys.has(e.key)}
                         />
                       ))}
                       {isDayComplete(day) && (
@@ -390,6 +396,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                           e={e}
                           slug={program.slug}
                           enrolled={!!programInstanceId}
+                          checked={loggedKeys.has(e.key)}
                         />
                       ))}
                     </ol>
@@ -524,22 +531,31 @@ function formatTarget(set: PlannedSet): string {
     ? `${effort} at ${set.target_weight_kg} kg`
     : effort;
 }
+
 function TimelineItem({
   e,
   slug,
   enrolled,
+  checked,
   optional,
 }: {
   e: Ex;
   slug: string;
   enrolled: boolean;
+  checked: boolean;
   optional?: boolean;
 }) {
   const router = useRouter();
   const open = () => router.push(`/programs/${slug}/exercise/${e.key}`);
   return (
     <li className={styles.tItem}>
-      <span className={styles.marker} aria-hidden="true"/>
+      <span
+        className={checked ? styles.markerOn : styles.marker}
+        role="img"
+        aria-label={checked ? "Completed" : "Not completed"}
+        >
+          {checked ? "✓" : ""}
+        </span>
       {/* The whole card opens this exercise's own workout page. */}
       <div
         className={`${styles.workoutCard} ${cardStyles.cardClickable}`}

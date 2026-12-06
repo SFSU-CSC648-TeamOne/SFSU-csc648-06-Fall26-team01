@@ -153,6 +153,7 @@ export type PlannedSet = {
   target_weight_kg: number | null;
   load_basis: string;
   is_optional: boolean;
+  logged: boolean; // added to fix green checkmark issue
 };
 
 export type PlannedDay = {
@@ -164,6 +165,34 @@ export type PlannedDay = {
   status: "planned" | "completed" | "skipped";
   sets: PlannedSet[];
 };
+
+// added to fix green checkmark issue
+export function loggedExerciseKeys(
+  day: ScheduledDay,
+  schedule: PlannedDay[],
+): Set<string> {
+  const keys = new Set<string>();
+  const planned = schedule.find(
+    (entry) =>
+      entry.program_week === day.week && entry.program_day === day.day,
+  );
+
+  if (!planned) return keys;
+
+  for (const item of day.exercises) {
+    const catalogId = CATALOG_IDS[item.exercise.id];
+
+    if (catalogId === undefined) continue;
+
+    const sets = planned.sets.filter((set) => set.exercise_id === catalogId);
+
+    if (sets.length > 0 && sets.every((set) => set.logged)) {
+      keys.add(item.key);
+    }
+  }
+
+  return keys;
+}
 
 /** Planned sets of one exercise on one workout day, in set order. */
 export function findPlannedSets(

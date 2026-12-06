@@ -17,6 +17,7 @@ function plan(overrides: Partial<Record<number, number[]>> = {}): PlannedDay[] {
       target_weight_kg: null,
       load_basis: "bodyweight",
       is_optional: false,
+      logged: false,
     })),
   );
 

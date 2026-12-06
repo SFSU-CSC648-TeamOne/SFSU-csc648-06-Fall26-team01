@@ -19,6 +19,7 @@ from app.core.errors import (
     ConflictError,
     NotFoundError,
 )
+from app.models import PerformanceEntry
 from app.models.enums import PrescriptionStatus
 from app.models.prescription import WorkoutPrescription
 from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
@@ -62,6 +63,7 @@ class ScheduledSetOut(BaseModel):
     target_weight_kg: float | None
     load_basis: str
     is_optional: bool
+    logged: bool = False
 
 
 class ScheduledPrescriptionOut(BaseModel):
@@ -295,6 +297,20 @@ def get_planned_schedule(
             WorkoutPrescription.id,
         )
     )
+    prescriptions = db.scalars(statement).all()
+
+    set_ids = [item.id for row in prescriptions for item in row.sets]
+    logged_ids = (
+        set(
+            db.scalars(
+                select(PerformanceEntry.prescription_set_id)
+                .where(PerformanceEntry.prescription_set_id.in_(set_ids))
+                .distinct()
+            ).all()
+        )
+        if set_ids
+        else set()
+    )
 
     return [
         ScheduledPrescriptionOut(
@@ -318,6 +334,7 @@ def get_planned_schedule(
                     ),
                     load_basis=item.load_basis,
                     is_optional=item.is_optional,
+                    logged=item.id in logged_ids
                 )
                 for item in sorted(
                     prescription.sets,
@@ -325,7 +342,7 @@ def get_planned_schedule(
                 )
             ],
         )
-        for prescription in db.scalars(statement).all()
+        for prescription in prescriptions
     ]
 
 @router.get(
