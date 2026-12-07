@@ -256,7 +256,7 @@ def test_external_weight_progression(db, data, monkeypatch):
 
     assert proposal["adjustment_type"] == "weight"
     assert proposal["previous_value"] == 60.0
-    assert proposal["proposed_value"] == 61.5
+    assert proposal["proposed_value"] == 61.23 # next 5 lb step above 60 kg
     assert proposal["requires_approval"] is True
 
 
