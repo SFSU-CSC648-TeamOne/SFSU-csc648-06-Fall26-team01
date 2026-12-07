@@ -87,7 +87,8 @@ def test_plank_is_prescribed_in_seconds(client, make_user, exercises):
     assert {s["target_reps"] for s in plank} == {None}
 
 
-def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
+def test_loaded_program_prescribes_from_estimated_1rm(client, make_user, exercises):
+    # 40kg * 8 reps -> Epley 1RM 50.67 kg, week 1 (10 reps) is 75% = 38.0 kg
     user = make_user()
     post_baseline(client, user, "ldw", LDW_RESULTS)
 
@@ -99,7 +100,7 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
         if s["exercise_id"] == CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
     ]
     assert {s["load_basis"] for s in bench} == {"external"}
-    assert {s["target_weight_kg"] for s in bench} == {40.0}
+    assert {s["target_weight_kg"] for s in bench} == {38.56}
 
     fly = [
         s
@@ -109,6 +110,37 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
     assert {s["load_basis"] for s in fly} == {"none"}
     assert {s["target_weight_kg"] for s in fly} == {None}
 
+def test_loaded_assessment_rejects_reps_outside_the_1rm_range(
+    client, make_user, exercises
+):
+    user = make_user()
+    too_many = [{**r} for r in LDW_RESULTS]
+    too_many[0]["value"] = 13
+
+    response = post_baseline(client, user, "ldw", too_many)
+
+    assert response.status_code == 422, response.text
+    assert get_schedule(client, user, "ldw") == []
+
+    at_limit = [{**r, "value": 12} for r in LDW_RESULTS]
+    assert post_baseline(client, user, "ldw", at_limit).status_code == 201
+
+def test_final_assessment_accepts_reps_above_the_starting_limit(
+    client, make_user, db_session, exercises
+):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+
+    instance_id = get_schedule(client, user, "ldw")[0]["program_instance_id"]
+    instance = db_session.get(ProgramInstance, instance_id)
+    instance.status = ProgramInstanceStatus.completed.value
+    db_session.commit()
+
+    url = f"/api/program-baselines/enrollments/{instance_id}/final-assessment"
+    results = [{**r, "value": 14} for r in LDW_RESULTS]
+    response = client.post(url, json={"results": results}, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
 
 def test_starting_assessment_cannot_replace_an_active_plan(
     client, make_user, exercises

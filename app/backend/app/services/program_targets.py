@@ -1,4 +1,6 @@
 import math
+import pytest
+
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Iterable, Mapping
@@ -94,7 +96,7 @@ MIN_STORED_SECONDS = 5
 ONE_RM_MIN_REPS = 1
 ONE_RM_MAX_REPS = 12
 LOADED_REP_BOUND = 2
-LB_PER_KB = 2.2046226218
+LB_PER_KG = 2.2046226218
 LOAD_STEP_LB = 5
 
 def estimate_one_rep_max_kg(load_kg: float, reps: int) -> float:
@@ -111,7 +113,7 @@ def intensity_for_reps(reps: int) -> float:
 
 def round_up_to_step_kg(load_kg: float) -> Decimal:
     # round a load up to the next 5 lb step
-    punds = load_kg * LB_PER_KG
+    pounds = load_kg * LB_PER_KG
     # round() absorbs float so exactly 25lb stays 25lb
     steps = math.ceil(round(pounds / LOAD_STEP_LB, 6))
     return Decimal(str(round(steps * LOAD_STEP_LB / LB_PER_KG, 2))).quantize(
@@ -247,8 +249,8 @@ def _target_for(
     if slug == anchor and test is not None:
         load = test.get("load_kg")
         if load is not None and load > 0 and test["value"] >= ONE_RM_MIN_REPS:
-            one_rm = testimate_one_rep_max_kg(float(load), int(test["value"]))
-            weight = one_up_to_step_kg(one_rm * intensity_for_reps(scheme_reps))
+            one_rm = estimate_one_rep_max_kg(float(load), int(test["value"]))
+            weight = round_up_to_step_kg(one_rm * intensity_for_reps(scheme_reps))
             # reps follow the rounded load, within the bound of the week's reps
             can_do = 30 * (one_rm / float(weight) - 1)
             reps = int(

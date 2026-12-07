@@ -12,6 +12,7 @@ from app.models import User
 from app.models.program_instance import ProgramInstance, ProgramInstanceStatus
 from app.models.program_baseline import ProgramBaseline
 from app.services.baseline_enrollment import enroll_from_baseline
+from app.services.program_targets import ONE_RM_MAX_REPS, ONE_RM_MIN_REPS
 
 
 router = APIRouter(
@@ -126,6 +127,8 @@ def _validate_results(
     program_slug: str,
     results: list[ResultIn],
     assessment_tests: list[dict] | None = None,
+    *,
+    enforce_rep_range: bool = True,
 ) -> None:
     tests = (
         assessment_tests
@@ -147,7 +150,18 @@ def _validate_results(
             raise ValidationFailed(f"{test['name']} requires a recorded load.")
         if not test["weighted"] and result.load_kg is not None:
             raise ValidationFailed(f"{test['name']} does not require a load.")
-
+        # 1RM estimate is only rliable for limited rep range. this applies to the 
+        # starting assessment, the final one is only compared, not prescribed.
+        if (
+            enforce_rep_range
+            and test["weighted"]
+            and result.value > 0
+            and not ONE_RM_MIN_REPS <= result.value <= ONE_RM_MAX_REPS
+        ):
+            raise ValidationFailed(
+                f"{test['name']} needs {ONE_RM_MIN_REPS}-{ONE_RM_MAX_REPS} rep "
+                "at your test load. Retest with a heavier weight."
+            )
 
 @router.post("", response_model=BaselineOut, status_code=status.HTTP_201_CREATED)
 def create_baseline(body: BaselineIn, user: CurrentUser, db: DbSession):
@@ -261,6 +275,7 @@ def save_final_assessment(
             instance.program_slug,
             body.results,
             assessment_tests=assessment_tests,
+            enforce_rep_range=False,
         )
         final = ProgramBaseline(
             user_id=user.id,
