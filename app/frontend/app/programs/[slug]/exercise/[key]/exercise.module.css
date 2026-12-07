@@ -103,6 +103,53 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Demonstration mode selection */
+
+.mediaToggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #171a1f;
+}
+
+.mediaToggle .mediaToggleButton,
+.mediaToggle .mediaToggleActive {
+  min-height: 44px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.mediaToggle .mediaToggleButton {
+  background: transparent;
+  color: var(--mute);
+}
+
+.mediaToggle .mediaToggleActive {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.mediaToggle .mediaToggleButton:hover {
+  background: var(--panel);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.mediaToggle button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
 .video {
   display: block;
   width: 100%;
@@ -126,6 +173,10 @@
   gap: 20px;
 }
 
+.scanGridStatic {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media (max-width: 640px) {
   .scanGrid {
     grid-template-columns: 1fr;
@@ -133,7 +184,8 @@
 }
 
 .scanEmpty {
-  height: 260px;
+  height: 240px;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   text-align: center;
@@ -543,4 +595,12 @@
   .finish {
     font-size: 14px;
   }
+}
+.completedMessage {
+  margin: 0;
+  text-align: center;
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }

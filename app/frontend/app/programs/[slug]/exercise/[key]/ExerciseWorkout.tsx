@@ -12,7 +12,6 @@ import { writeLast,
 import {
   buildSchedule,
   CATALOG_IDS,
-  DUMMY_MODELS,
   getProgram,
 } from "../../../programsData";
 import s from "./exercise.module.css";
@@ -26,15 +25,17 @@ const ScanViewer = dynamic(
   },
 );
 
-const DummyViewer = dynamic(
-  () => import("../../../../../components/DummyViewer"),
+const ExerciseSceneViewer = dynamic(
+  () => import("../../../../../components/ExerciseSceneViewer"),
   {
     ssr: false,
-    loading: () => <div className={s.empty}>Loading 3D demo...</div>,
+    loading: () => (
+      <div className={s.empty}>
+        Loading 3D demonstration...
+      </div>
+    ),
   },
 );
-
-type Found = { id: number; name: string };
 
 type Scan = {
   position: number;
@@ -43,7 +44,15 @@ type Scan = {
   model_url?: string | null;
 };
 
-type Model = { video_url?: string | null };
+type Model = {
+  model_url?: string | null;
+  animation_url?: string | null;
+  video_url?: string | null;
+  animation_name?: string | null;
+  credit?: string | null;
+};
+
+type MediaMode = "video" | "interactive";
 
 type Detail = {
   description?: string | null;
@@ -111,11 +120,14 @@ export default function ExerciseWorkout({
 
   const index = list.findIndex((e) => e.key === exKey);
   const item = list[index];
-  const dummy = item ? DUMMY_MODELS[item.exercise.id] : undefined;
+  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
+  const isStaticPosture = catalogId === 928;
 
   // ---- media from the backend ----
-  const [video, setVideo] = useState<string | null>(null);
+  const [model, setModel] = useState<Model | null>(null);
   const [scans, setScans] = useState<Scan[]>([]);
+  const [mediaMode, setMediaMode] = useState<MediaMode>("video");
+  const [videoFailed, setVideoFailed] = useState(false);
 
   type RecordedSet = {
     exercise_id: number;
@@ -133,53 +145,51 @@ export default function ExerciseWorkout({
   const [saveError, setSaveError] = useState("");
   const [mediaLoading, setMediaLoading] = useState(true);
 
-  const name = item
-    ? item.exercise.demo ?? item.exercise.name
-    : undefined;
+useEffect(() => {
+  let live = true;
 
-  const fallbackVideo = item?.exercise.video ?? null;
+  setModel(null);
+  setScans([]);
+  setVideoFailed(false);
 
-  useEffect(() => {
-    if (!name) return;
+  if (!catalogId) {
+    setMediaLoading(false);
+    return;
+  }
 
-    let live = true;
+  setMediaLoading(true);
 
-    setVideo(fallbackVideo);
-    setScans([]);
-    setMediaLoading(true);
+  async function loadMedia() {
+    try {
+      const [media, postureScans] = await Promise.all([
+        api<Model>(
+          `/exercises/${catalogId}/model`,
+        ).catch(() => null),
 
-    (async () => {
-      try {
-        const page = await api<{ items: Found[] }>(
-          `/exercises?q=${encodeURIComponent(name)}&limit=50`,
-        );
+        api<Scan[]>(
+          `/exercises/${catalogId}/scans`,
+        ).catch(() => [] as Scan[]),
+      ]);
 
-        const hit = page.items.find((x) => norm(x.name) === norm(name));
-        if (!hit) return;
-
-        const [m, sc] = await Promise.all([
-          api<Model>(`/exercises/${hit.id}/model`).catch(() => ({}) as Model),
-          api<Scan[]>(`/exercises/${hit.id}/scans`).catch(() => [] as Scan[]),
-        ]);
-
-        if (live) {
-          setVideo(m.video_url ?? fallbackVideo);
-          setScans([...sc].sort((a, b) => a.position - b.position));
-        }
-      } catch {
-        // Keep the local fallback video if the media lookup fails.
-      } finally {
-        if (live) setMediaLoading(false);
+      if (live) {
+        setModel(media);
+        setScans(postureScans);
       }
-    })();
+    } finally {
+      if (live) {
+        setMediaLoading(false);
+      }
+    }
+  }
 
-    return () => {
-      live = false;
-    };
-  }, [name, fallbackVideo]);
+  void loadMedia();
+
+  return () => {
+    live = false;
+  };
+}, [catalogId]);
 
   // WGER exercise details.
-  const catalogId = item ? CATALOG_IDS[item.exercise.id] : undefined;
   const [detail, setDetail] = useState<Detail | null>(null);
 
   useEffect(() => {
@@ -515,46 +525,86 @@ export default function ExerciseWorkout({
         <div className={s.layout}>
           {/* LEFT: video, details, and posture scans */}
           <div className={s.media}>
-            <section className={s.card} aria-label="Exercise video">
+            <section
+              className={s.card}
+              aria-label="Exercise demonstration"
+            >
               <div className={s.cardTop}>
-                <span>3D VIDEO</span>
+                <span>EXERCISE DEMONSTRATION</span>
                 <span>
-                  {video
-                    ? "PLAYING IN GYM SCAN"
-                    : dummy
-                      ? "3D DEMO · DRAG TO ROTATE"
-                      : mediaLoading
-                        ? "LOADING"
-                        : "NOT UPLOADED YET"}
+                  {mediaMode === "interactive"
+                    ? "DRAG TO ROTATE"
+                    : "VIDEO"}
                 </span>
               </div>
 
-              {video ? (
-                <video
-                  className={s.video}
-                  src={video}
-                  controls
-                  playsInline
-                  loop
-                  preload="metadata"
-                />
-              ) : dummy ? (
-                <DummyViewer url={dummy.url} clip={dummy.clip} />
-              ) : (
+              <div
+                className={s.mediaToggle}
+                role="group"
+                aria-label="Demonstration mode"
+              >
+                <button
+                  type="button"
+                  className={
+                    mediaMode === "video"
+                      ? s.mediaToggleActive
+                      : s.mediaToggleButton
+                  }
+                  aria-pressed={mediaMode === "video"}
+                  onClick={() => setMediaMode("video")}
+                >
+                  Video
+                </button>
+
+                <button
+                  type="button"
+                  className={
+                    mediaMode === "interactive"
+                      ? s.mediaToggleActive
+                      : s.mediaToggleButton
+                  }
+                  aria-pressed={mediaMode === "interactive"}
+                  onClick={() => setMediaMode("interactive")}
+                >
+                  Interactive 3D
+                </button>
+              </div>
+
+              {mediaLoading ? (
                 <div className={s.videoEmpty}>
-                  {mediaLoading
-                    ? "Loading video..."
-                    : "The demonstration video for this exercise is not uploaded yet."}
+                  Loading demonstration...
                 </div>
+              ) : mediaMode === "video" ? (
+                model?.video_url && !videoFailed ? (
+                  <video
+                    key={model.video_url}
+                    className={s.video}
+                    src={model.video_url}
+                    controls
+                    playsInline
+                    loop
+                    preload="metadata"
+                    onError={() => setVideoFailed(true)}
+                  />
+                ) : (
+                  <div className={s.videoEmpty}>
+                    File not loaded
+                  </div>
+                )
+              ) : (
+                <ExerciseSceneViewer
+                  environmentUrl={model?.model_url}
+                  animationUrl={model?.animation_url}
+                  animationName={model?.animation_name}
+                />
               )}
 
-              {dummy && !video && (
+              {model?.credit && (
                 <div className={s.cap}>
-                  <small>3D motion by KinemIQ</small>
+                  <small>{model.credit}</small>
                 </div>
               )}
             </section>
-
             {detail && (
               <section className={s.card} aria-label="Exercise details">
                 <div className={s.cardTop}>
@@ -593,38 +643,48 @@ export default function ExerciseWorkout({
                 </div>
               </section>
             )}
-
             <section aria-label="Niantic 3D posture scans">
-              <h2 className={s.h2}>Niantic 3D posture scans</h2>
-
-              <div className={s.scanGrid}>
-                {[0, 1].map((i) => {
-                  const sc = scans[i];
-
+              <h2 className={s.h2}>
+                Niantic 3D posture scans
+              </h2>
+              <div
+                className={
+                  isStaticPosture
+                    ? `${s.scanGrid} ${s.scanGridStatic}`
+                    : s.scanGrid
+                }
+              >
+                {(isStaticPosture ? [1] : [1, 2]).map((position) => {
+                  const sc = scans.find(
+                    (scan) => scan.position === position,
+                  );
                   return (
-                    <div className={s.card} key={i}>
+                    <div className={s.card} key={position}>
                       <div className={s.cardTop}>
                         <span>NIANTIC 3D SCAN</span>
                         <span>DRAG TO ROTATE</span>
                       </div>
 
-                      {sc?.model_url ? (
-                        <ScanViewer url={sc.model_url} />
-                      ) : (
+                      {mediaLoading ? (
                         <div className={s.scanEmpty}>
-                          {mediaLoading
-                            ? "Loading scan..."
-                            : `Posture scan ${i + 1} is not uploaded yet.`}
+                          Loading scan...
                         </div>
+                      ) : (
+                        <ScanViewer url={sc?.model_url} />
                       )}
-
                       <div className={s.cap}>
                         <b>
-                          {i + 1}{" "}
-                          {sc?.label ??
-                            (i === 0 ? "Top position" : "Bottom position")}
+                          {isStaticPosture
+                            ? "Static position"
+                            : `${position} ${
+                                position === 1
+                                  ? "Top position"
+                                  : "Bottom position"
+                              }`}
                         </b>
-                        {sc?.description && <small>{sc.description}</small>}
+                        {sc?.description && (
+                          <small>{sc.description}</small>
+                        )}
                       </div>
                     </div>
                   );
@@ -632,7 +692,6 @@ export default function ExerciseWorkout({
               </div>
             </section>
           </div>
-
           {/* RIGHT: timer and rep counter */}
           <aside className={s.side} aria-label="Timer and rep counter">
             <section className={s.panel}>

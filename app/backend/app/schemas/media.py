@@ -8,7 +8,8 @@ class ExerciseModelOut(BaseModel):
 
     exercise_id: int
     exercise_name: str
-    model_url: str
+    model_url: Optional[str] = None
+    animation_url: Optional[str] = None
     video_url: Optional[str] = None
     animation_name: Optional[str] = None
     credit: Optional[str] = None

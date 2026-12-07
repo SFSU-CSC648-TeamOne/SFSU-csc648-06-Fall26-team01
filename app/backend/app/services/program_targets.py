@@ -29,38 +29,60 @@ CATALOG_EXERCISE_IDS: dict[str, int] = {
     "dumbbell-curl": 906,
     "triceps-pushdown": 929,
     "cable-fly": 636,
+    # Ascenda recorded exercises
+    "pull-up": 100001,
+    "incline-push-up": 100002,
+    "banded-scapular-retraction": 100004,
+    "dumbbell-bench-press": 100005,
+    "bulgarian-split-squat": 100006,
+    "dumbbell-lateral-raise": 100007,
+    "box-squat": 100009,
 }
 
 # Related movements share a small adjustment (same table as the frontend).
 MOVEMENT_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
     "bw": {
-        "push-up": ("push-up", "pike-push-up", "bench-dip"),
+        "incline-push-up": (
+            "incline-push-up",
+            "pike-push-up",
+            "bench-dip",
+        ),
         "bodyweight-squat": (
             "bodyweight-squat",
-            "reverse-lunge",
+            "bulgarian-split-squat",
             "glute-bridge",
             "burpee",
         ),
         "plank": ("plank",),
     },
     "ldw": {
-        "barbell-bench-press": (
-            "barbell-bench-press",
-            "dumbbell-shoulder-press",
+        "dumbbell-bench-press": (
+            "dumbbell-bench-press",
+            "dumbbell-lateral-raise",
             "cable-fly",
             "triceps-pushdown",
         ),
-        "barbell-back-squat": ("barbell-back-squat", "dumbbell-lunge"),
+        "box-squat": (
+            "box-squat",
+            "bulgarian-split-squat",
+        ),
         "romanian-deadlift": (
             "romanian-deadlift",
-            "lat-pulldown",
-            "dumbbell-row",
+            "pull-up",
+            "banded-scapular-retraction",
             "dumbbell-curl",
         ),
     },
 }
 
 TIMED_EXERCISES = frozenset({"plank", "wall-sit"})
+# Exercises that use bodyweight regardless of program.
+BODYWEIGHT_EXERCISES = frozenset({
+    "pull-up",
+    "incline-push-up",
+    "bodyweight-squat",
+    "plank",
+})
 
 # A stored target must be positive. When the baseline value is 0 the
 # frontend shows "regression needed"; the database keeps this minimum.
@@ -212,7 +234,7 @@ def _target_for(
 
     reps = max(reps, MIN_STORED_REPS)
 
-    if not loaded_program:
+    if not loaded_program or slug in BODYWEIGHT_EXERCISES:
         return TargetSpec(
             load_basis="bodyweight",
             set_count=sets,

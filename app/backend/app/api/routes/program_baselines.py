@@ -22,8 +22,8 @@ router = APIRouter(
 TESTS = {
     "bw": [
         {
-            "id": "push-up",
-            "name": "Push-Up",
+            "id": "incline-push-up",
+            "name": "Incline Push-Up",
             "metric": "reps",
             "weighted": False,
         },
@@ -42,14 +42,14 @@ TESTS = {
     ],
     "ldw": [
         {
-            "id": "barbell-bench-press",
-            "name": "Barbell Bench Press",
+            "id": "dumbbell-bench-press",
+            "name": "Dumbbell Bench Press",
             "metric": "reps",
             "weighted": True,
         },
         {
-            "id": "barbell-back-squat",
-            "name": "Barbell Back Squat",
+            "id": "box-squat",
+            "name": "Box Squat",
             "metric": "reps",
             "weighted": True,
         },
@@ -122,8 +122,16 @@ def latest_baseline(
         .limit(1)
     )
 
-def _validate_results(program_slug: str, results: list[ResultIn]) -> None:
-    tests = TESTS.get(program_slug)
+def _validate_results(
+    program_slug: str,
+    results: list[ResultIn],
+    assessment_tests: list[dict] | None = None,
+) -> None:
+    tests = (
+        assessment_tests
+        if assessment_tests is not None
+        else TESTS.get(program_slug)
+    )
     if tests is None:
         raise ValidationFailed("Unsupported assessment program.")
 
@@ -238,7 +246,22 @@ def save_final_assessment(
         if instance.final_baseline_id is not None:
             raise ConflictError("A final assessment is already saved for this enrollment.")
 
-        _validate_results(instance.program_slug, body.results)
+        # Final assessments must use the same exercises
+        # as the enrollment's original baseline.
+        assessment_tests = [
+            {
+                "id": result["exercise_id"],
+                "name": result["exercise_id"].replace("-", " ").title(),
+                "weighted": result.get("load_kg") is not None,
+            }
+            for result in baseline.results
+        ]
+
+        _validate_results(
+            instance.program_slug,
+            body.results,
+            assessment_tests=assessment_tests,
+        )
         final = ProgramBaseline(
             user_id=user.id,
             program_slug=instance.program_slug,

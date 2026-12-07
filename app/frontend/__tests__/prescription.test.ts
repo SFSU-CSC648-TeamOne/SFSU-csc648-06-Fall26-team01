@@ -17,6 +17,7 @@ function plan(overrides: Partial<Record<number, number[]>> = {}): PlannedDay[] {
       target_weight_kg: null,
       load_basis: "bodyweight",
       is_optional: false,
+      logged: false,
     })),
   );
 
@@ -35,18 +36,18 @@ function plan(overrides: Partial<Record<number, number[]>> = {}): PlannedDay[] {
 
 describe("findPlannedSets", () => {
   test("returns the sets of one exercise on one day in set order", () => {
-    const schedule = plan({ [CATALOG_IDS["push-up"]]: [6, 7, 8] });
+    const schedule = plan({ [CATALOG_IDS["incline-push-up"]]: [6, 7, 8] });
     schedule[0].sets.reverse();
 
-    const found = findPlannedSets(schedule, 1, 1, CATALOG_IDS["push-up"]);
+    const found = findPlannedSets(schedule, 1, 1, CATALOG_IDS["incline-push-up"]);
 
     expect(found.map((item) => item.set_number)).toEqual([1, 2, 3]);
   });
 
   test("returns nothing for another day or exercise", () => {
-    const schedule = plan({ [CATALOG_IDS["push-up"]]: [6] });
+    const schedule = plan({ [CATALOG_IDS["incline-push-up"]]: [6] });
 
-    expect(findPlannedSets(schedule, 1, 2, CATALOG_IDS["push-up"])).toEqual([]);
+    expect(findPlannedSets(schedule, 1, 2, CATALOG_IDS["incline-push-up"])).toEqual([]);
     expect(findPlannedSets(schedule, 1, 1, CATALOG_IDS["plank"])).toEqual([]);
   });
 });
@@ -57,16 +58,16 @@ describe("applyPlannedTargets", () => {
   });
 
   test("shows the stored number of sets and the first set's target", () => {
-    const result = applyPlannedTargets(days, plan({ [CATALOG_IDS["push-up"]]: [6, 7] }));
+    const result = applyPlannedTargets(days, plan({ [CATALOG_IDS["incline-push-up"]]: [6, 7] }));
 
-    const pushUp = result[0].exercises.find((e) => e.exercise.id === "push-up")!;
+    const pushUp = result[0].exercises.find((e) => e.exercise.id === "incline-push-up")!;
 
     expect(pushUp.sets).toBe(2);
     expect(pushUp.reps).toBe(6);
   });
 
   test("keeps the calculated values for exercises without a stored plan", () => {
-    const result = applyPlannedTargets(days, plan({ [CATALOG_IDS["push-up"]]: [6] }));
+    const result = applyPlannedTargets(days, plan({ [CATALOG_IDS["incline-push-up"]]: [6] }));
 
     const pike = result[0].exercises.find((e) => e.exercise.id === "pike-push-up")!;
     const original = days[0].exercises.find((e) => e.exercise.id === "pike-push-up")!;
@@ -82,14 +83,14 @@ describe("applyPlannedTargets", () => {
 
     const result = applyPlannedTargets(
       needsRegression,
-      plan({ [CATALOG_IDS["push-up"]]: [1] }),
+      plan({ [CATALOG_IDS["incline-push-up"]]: [1] }),
     );
 
     expect(result[0].exercises.every((e) => e.reps === 0)).toBe(true);
   });
 
   test("leaves rest days alone", () => {
-    const result = applyPlannedTargets(days, plan({ [CATALOG_IDS["push-up"]]: [6] }));
+    const result = applyPlannedTargets(days, plan({ [CATALOG_IDS["incline-push-up"]]: [6] }));
     const rest = result.filter((day) => day.rest);
 
     expect(rest.length).toBeGreaterThan(0);
