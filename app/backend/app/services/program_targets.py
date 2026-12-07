@@ -67,6 +67,35 @@ TIMED_EXERCISES = frozenset({"plank", "wall-sit"})
 MIN_STORED_REPS = 1
 MIN_STORED_SECONDS = 5
 
+# loaded-lift prescription (assessed bench, squat, Romanian deadlift)
+# 1RM estimator: Epley, 1RM = load * (1 + reps / 30)
+ONE_RM_MIN_REPS = 1
+ONE_RM_MAX_REPS = 12
+LOADED_REP_BOUND = 2
+LB_PER_KB = 2.2046226218
+LOAD_STEP_LB = 5
+
+def estimate_one_rep_max_kg(load_kg: float, reps: int) -> float:
+    # Epley 1RM estimate from a tested load (kg) and its rep count
+    if not ONE_RM_MIN_REPS <= reps <= ONE_RM_MAX_REPS:
+        raise ValueError(
+            f"1RM tests need {ONE_RM_MIN_REPS}-{ONE_RM_MAX_REPS} reps, got {reps}"
+        )
+    return load_kg * (1 + reps / 30)
+
+def intensity_for_reps(reps: int) -> float:
+    # fraction of 1RM that can be lifted for reps (inverse Epley)
+    return 1 / (1 + reps / 30)
+
+def round_up_to_step_kg(load_kg: float) -> Decimal:
+    # round a load up to the next 5 lb step
+    punds = load_kg * LB_PER_KG
+    # round() absorbs float so exactly 25lb stays 25lb
+    steps = math.ceil(round(pounds / LOAD_STEP_LB, 6))
+    return Decimal(str(round(steps * LOAD_STEP_LB / LB_PER_KG, 2))).quantize(
+        Decimal("0.01")
+    )
+
 @dataclass(frozen=True)
 class TargetSpec:
     load_basis: str  # bodyweight | external | none
@@ -156,7 +185,9 @@ def _target_for(
                 0 if value == 0 else int(_clamp(math.floor(value * 0.5), 1, max_reps))
             )
 
-            if value < 6:
+            #bodyweight only: few tested reps mean lower starting volume
+            # in the loaded program a low rep count means heavy test load
+            if value < 6 and not loaded_program: 
                 sets = 2
 
             if slug == anchor:
@@ -190,7 +221,24 @@ def _target_for(
         )
 
     # Loaded program: only the tested lifts have a known starting weight.
-    weight = _tested_weight(test) if slug == anchor else None
+    weight = None
+    if slug == anchor and test is not None:
+        load = test.get("load_kg")
+        if load is not None and load > 0 and test["value"] >= ONE_RM_MIN_REPS:
+            one_rm = testimate_one_rep_max_kg(float(load), int(test["value"]))
+            weight = one_up_to_step_kg(one_rm * intensity_for_reps(scheme_reps))
+            # reps follow the rounded load, within the bound of the week's reps
+            can_do = 30 * (one_rm / float(weight) - 1)
+            reps = int(
+                _clamp(
+                _js_round(can_do),
+                max(scheme_reps - LOADED_REP_BOUND, MIN_STORED_REPS),
+                min(scheme_reps + LOADED_REP_BOUND, max_reps),
+                )
+            )
+        else:
+            # 0 tested reps: no estimate is possible, keeping the tested load
+            weight = _tested_weight(test)
 
     if weight is not None:
         return TargetSpec(
