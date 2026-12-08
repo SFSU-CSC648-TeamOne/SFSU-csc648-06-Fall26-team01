@@ -50,6 +50,7 @@ type Props = {
   lead: string;
   submitLabel: string;
   afterSaveHref?: string; // redirect after saving profile (first-time setup)
+  assessmentHref?: string; // optional link card shown under the summary (Profile page)
 };
 
 /** Full-page profile editor, used by Profile setup (first time) and Profile (edit later). */
@@ -60,6 +61,7 @@ export default function ProfileForm({
   lead,
   submitLabel,
   afterSaveHref,
+  assessmentHref,
 }: Props) {
   const router = useRouter(); // For redirect after saving profile and first-time setup.
   const [p, setP] = useState<Profile>(EMPTY);
