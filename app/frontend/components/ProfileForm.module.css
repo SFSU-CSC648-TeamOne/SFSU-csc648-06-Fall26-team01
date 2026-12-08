@@ -57,9 +57,19 @@
     padding: 24px 16px 48px;
   }
 }
-.summary {
+.side {
   position: sticky;
   top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (max-width: 960px) {
+  .side {
+    position: static;
+  }
+}
+.summary {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -335,4 +345,47 @@
     opacity: 1;
     transform: translate(-50%, 0);
   }
+}
+
+/* Assessment link card under the profile summary */
+.assessLink {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 56px 20px 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.2s;
+}
+.assessLink:hover,
+.assessLink:focus-visible {
+  border-color: var(--blue, #4f7cff);
+}
+.assessKicker {
+  font:
+    11px ui-monospace,
+    Menlo,
+    monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.assessTitle {
+  font-size: 18px;
+  font-weight: 700;
+}
+.assessText {
+  font-size: 14px;
+  color: var(--mute);
+}
+.assessArrow {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  font-size: 18px;
+  color: var(--blue, #4f7cff);
 }
