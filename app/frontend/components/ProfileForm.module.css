@@ -59,7 +59,7 @@
 }
 .side {
   position: sticky;
-  top: 24px;
+  top: 6rem;
   display: flex;
   flex-direction: column;
   gap: 16px;
