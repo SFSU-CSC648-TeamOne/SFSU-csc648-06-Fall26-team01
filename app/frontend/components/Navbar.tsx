@@ -116,19 +116,37 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
             </Link>
           ))}
 
-          <p className={`${styles.menuLabel} ${styles.menuLabelGap}`}>MORE</p>
-          {moreLinks.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              onClick={close}
-              className={`${styles.menuLink} ${styles.menuLinkSmall} ${pathname === l.href ? styles.menuLinkOn : ""}`}
+          <button
+            type="button"
+            className={`${styles.menuLabel} ${styles.menuLabelGap} ${styles.moreToggle}`}
+            aria-expanded={moreOpen}
+            aria-controls="ascenda-more-links"
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <span>MORE</span>
+            <span
+              className={`${styles.moreChevron} ${moreOpen ? styles.moreChevronOpen : ""}`}
+              aria-hidden="true"
             >
-              <span />
-              <span>{l.label}</span>
-              <span aria-hidden="true">↗</span>
-            </Link>
-          ))}
+              ▾
+            </span>
+          </button>
+          {moreOpen && (
+            <div id="ascenda-more-links">
+              {moreLinks.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={close}
+                  className={`${styles.menuLink} ${styles.menuLinkSmall} ${pathname === l.href ? styles.menuLinkOn : ""}`}
+                >
+                  <span />
+                  <span>{l.label}</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className={styles.menuFooter}>
