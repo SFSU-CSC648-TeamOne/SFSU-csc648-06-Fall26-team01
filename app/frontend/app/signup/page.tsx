@@ -36,6 +36,7 @@ export default function SignupPage() {
     <main className={s.page}>
       <Navbar />
       <div className={`${s.wrap} ${s.narrow}`}>
+        <img src="/brand/ascenda-logo.png" alt="Ascenda" className={s.authLogo} width={140} height={134} />
         <p className={s.kicker}>Register</p>
         <h1 className={s.h1}>
           Start <span>training.</span>
