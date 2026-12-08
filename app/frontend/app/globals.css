@@ -37,7 +37,7 @@ button {
 
 .site {
   min-height: 100vh;
-  overflow: hidden;
+  overflow: clip;
   position: relative;
 
   background:
@@ -1030,7 +1030,7 @@ footer {
 
 .about-page {
   min-height: 100vh;
-  overflow: hidden;
+  overflow: clip;
   color: #f4f1ea;
 
   background:
