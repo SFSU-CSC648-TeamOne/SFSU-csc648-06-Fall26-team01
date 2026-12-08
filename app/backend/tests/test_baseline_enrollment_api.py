@@ -87,7 +87,8 @@ def test_plank_is_prescribed_in_seconds(client, make_user, exercises):
     assert {s["target_reps"] for s in plank} == {None}
 
 
-def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
+def test_loaded_program_prescribes_from_estimated_1rm(client, make_user, exercises):
+    # 40kg * 8 reps -> Epley 1RM 50.67 kg, week 1 (10 reps) is 75% = 38.0 kg
     user = make_user()
     post_baseline(client, user, "ldw", LDW_RESULTS)
 
@@ -99,7 +100,7 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
         if s["exercise_id"] == CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
     ]
     assert {s["load_basis"] for s in bench} == {"external"}
-    assert {s["target_weight_kg"] for s in bench} == {40.0}
+    assert {s["target_weight_kg"] for s in bench} == {38.56}
 
     fly = [
         s
@@ -109,6 +110,37 @@ def test_loaded_program_uses_the_tested_weight(client, make_user, exercises):
     assert {s["load_basis"] for s in fly} == {"none"}
     assert {s["target_weight_kg"] for s in fly} == {None}
 
+def test_loaded_assessment_rejects_reps_outside_the_1rm_range(
+    client, make_user, exercises
+):
+    user = make_user()
+    too_many = [{**r} for r in LDW_RESULTS]
+    too_many[0]["value"] = 13
+
+    response = post_baseline(client, user, "ldw", too_many)
+
+    assert response.status_code == 422, response.text
+    assert get_schedule(client, user, "ldw") == []
+
+    at_limit = [{**r, "value": 12} for r in LDW_RESULTS]
+    assert post_baseline(client, user, "ldw", at_limit).status_code == 201
+
+def test_final_assessment_accepts_reps_above_the_starting_limit(
+    client, make_user, db_session, exercises
+):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+
+    instance_id = get_schedule(client, user, "ldw")[0]["program_instance_id"]
+    instance = db_session.get(ProgramInstance, instance_id)
+    instance.status = ProgramInstanceStatus.completed.value
+    db_session.commit()
+
+    url = f"/api/program-baselines/enrollments/{instance_id}/final-assessment"
+    results = [{**r, "value": 14} for r in LDW_RESULTS]
+    response = client.post(url, json={"results": results}, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
 
 def test_starting_assessment_cannot_replace_an_active_plan(
     client, make_user, exercises
@@ -275,3 +307,80 @@ def test_loaded_program_pull_up_prescription(
     assert pull_ups
     assert {s["load_basis"] for s in pull_ups} == {"bodyweight"}
     assert {s["target_weight_kg"] for s in pull_ups} == {None}
+
+
+
+def _bench_set_and_body(client, user):
+    day_one = get_schedule(client, user, "ldw")[0]
+    bench = next(
+        s
+        for s in day_one["sets"]
+        if s["exercise_id"] == CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
+    )
+    entry = {
+        "exercise_id": bench["exercise_id"],
+        "set_number": bench["set_number"],
+        "reps": bench["target_reps"],
+        "status": "completed",
+        "prescription_set_id": bench["id"],
+    }
+    body = {
+        "program_slug": "ldw",
+        "program_week": day_one["program_week"],
+        "program_day": day_one["program_day"],
+        "entries": [entry],
+    }
+    return bench, entry, body
+
+
+def test_completed_loaded_set_without_weight_is_rejected(
+    client, make_user, exercises
+):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    _bench, _entry, body = _bench_set_and_body(client, user)
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 422, response.text
+
+
+def test_loaded_set_takes_its_load_basis_from_the_prescription(
+    client, make_user, exercises
+):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    bench, entry, body = _bench_set_and_body(client, user)
+    entry["weight_kg"] = bench["target_weight_kg"]
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
+    saved = response.json()["entries"][0]
+    assert saved["load_basis"] == "external"
+    assert saved["weight_kg"] == bench["target_weight_kg"]
+
+
+def test_completed_loaded_set_accepts_zero_weight(client, make_user, exercises):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    _bench, entry, body = _bench_set_and_body(client, user)
+    entry["weight_kg"] = 0
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
+    saved = response.json()["entries"][0]
+    assert saved["weight_kg"] == 0
+    assert saved["load_basis"] == "external"
+
+def test_skipped_loaded_set_does_not_need_a_weight(client, make_user, exercises):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    _bench, entry, body = _bench_set_and_body(client, user)
+    entry["status"] = "skipped"
+    entry["reps"] = None
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 201, response.text

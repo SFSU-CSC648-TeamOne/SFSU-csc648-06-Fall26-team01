@@ -1,20 +1,12 @@
-"""Unit tests for adaptive progression rules.
-
-Run:
-    python -m pytest tests/test_progression_rules.py -v
-
-These tests do not require a database.
-"""
+# unit tests for adaptive progression rules.
 
 from decimal import Decimal
 
 import pytest
-
 from app.services.progression_rules import (
     ProgressionTarget,
     propose_progression,
 )
-
 
 def make_decision(
     *,
@@ -143,8 +135,8 @@ def test_invalid_duration_does_not_progress():
 # Resistance progression
 # --------------------------------------------------
 
-
-def test_external_weight_increases_by_2_5_percent():
+def test_external_weight_moves_to_the_next_5_lb_step():
+    # 60 kg = 132.3 lb -> next 5 lb step above it is 135 lb = 61.23 kg.
     proposal = propose_progression(
         make_decision(),
         make_target(
@@ -155,10 +147,11 @@ def test_external_weight_increases_by_2_5_percent():
 
     assert proposal.adjustment_type == "weight"
     assert proposal.previous_value == Decimal("60")
-    assert proposal.proposed_value == Decimal("61.50")
+    assert proposal.proposed_value == Decimal("61.23")
 
 
-def test_weight_increase_capped_at_2_5_kg():
+def test_heavy_weight_also_moves_to_the_next_5_lb_step():
+    # 200 kg = 440.9 lb -> 445 lb = 201.85 kg.
     proposal = propose_progression(
         make_decision(),
         make_target(
@@ -167,7 +160,18 @@ def test_weight_increase_capped_at_2_5_kg():
         ),
     )
 
-    assert proposal.proposed_value == Decimal("202.50")
+    assert proposal.proposed_value == Decimal("201.85")
+
+
+@pytest.mark.parametrize("pounds", [45, 85, 135, 225, 315])
+def test_a_5_lb_load_progresses_by_exactly_one_5_lb_step(pounds):
+    kg = Decimal(str(round(pounds / 2.2046226218, 2)))
+    proposal = propose_progression(
+        make_decision(),
+        make_target(load_basis="external", weight=str(kg)),
+    )
+
+    assert round(float(proposal.proposed_value) * 2.2046226218, 1) == pounds + 5
 
 
 def test_added_load_uses_weight_progression():
@@ -180,7 +184,7 @@ def test_added_load_uses_weight_progression():
     )
 
     assert proposal.adjustment_type == "weight"
-    assert proposal.proposed_value == Decimal("20.50")
+    assert proposal.proposed_value == Decimal("22.68")
 
 
 @pytest.mark.parametrize(
@@ -206,7 +210,6 @@ def test_invalid_weight_does_not_progress(weight):
 # --------------------------------------------------
 # Assistance progression
 # --------------------------------------------------
-
 
 def test_assistance_decreases_by_five_percent():
     proposal = propose_progression(

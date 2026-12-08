@@ -2153,3 +2153,11 @@ footer {
 .eyebrow {
   font-size: 16px !important;
 }
+
+.logo-mark {
+  display: block;
+  width: 27px;
+  height: 27px;
+  border-radius: 4px;
+  object-fit: cover;
+}

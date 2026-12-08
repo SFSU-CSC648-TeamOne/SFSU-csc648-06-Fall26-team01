@@ -21,6 +21,7 @@ from typing import Literal
 
 from app.models.enums import LoadBasis
 from app.services.adaptive_engine import AdaptationDecision
+from app.services.program_targets import LB_PER_KG, round_up_to_step_kg
 
 AdjustmentType = Literal[
     "reps",
@@ -30,15 +31,15 @@ AdjustmentType = Literal[
     "none",
 ]
 
-
 # Initial product heuristics, not validated training standards.
 REP_INCREMENT = 1
 
 DURATION_INCREMENT_SECONDS = 5
 MAX_DURATION_INCREASE_PCT = Decimal("0.05")
 
-MAX_WEIGHT_INCREASE_PCT = Decimal("0.025")
-MAX_WEIGHT_INCREASE_KG = Decimal("2.5")
+# a weighted progression moves to the next 5 lb step that is at least 1 lb 
+# above the current load, so progresse loads stay on real weight increments
+MIN_STEP_GAIN_KG = 1 / LB_PER_KG
 
 MAX_ASSISTANCE_REDUCTION_PCT = Decimal("0.05")
 MAX_ASSISTANCE_REDUCTION_KG = Decimal("2.5")
@@ -213,13 +214,7 @@ def propose_progression(
             )
 
         current = _decimal(target.target_weight_kg)
-
-        increase = min(
-            current * MAX_WEIGHT_INCREASE_PCT,
-            MAX_WEIGHT_INCREASE_KG,
-        )
-
-        proposed = _round_weight(current + increase)
+        proposed = round_up_to_step_kg(float(current) + MIN_STEP_GAIN_KG)
 
         if proposed <= current:
             return _no_adjustment(
@@ -232,9 +227,9 @@ def propose_progression(
             "weight",
             current,
             proposed,
-            "Increase prescribed resistance by no more "
-            "than 2.5%, capped at 2.5 kg. Equipment "
-            "availability must be checked before applying.",
+            "Increase prescribed resistance to the next "
+            "5 lb step. Equipment availability must be "
+            "checked before applying.",
         )
 
     if basis == LoadBasis.assisted.value:

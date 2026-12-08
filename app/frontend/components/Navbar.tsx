@@ -12,6 +12,7 @@ const mainLinks = [
   { label: "Home", href: "/dashboard" },
   { label: "Profile", href: "/profile" },
   { label: "Training history", href: "/history" },
+  { label: "Progress", href: "/progress" },
   { label: "Ascenda Chat", href: "/chat" },
 ];
 
@@ -40,11 +41,17 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const [moreOpen, setMoreOpen] = useState(false); // MORE dropdown inside the menu
 
   useEffect(() => setMounted(true), []);
 
   // Close when the route changes.
   useEffect(() => setOpen(false), [pathname]);
+
+  // Open MORE by default when the current page is one of its links.
+  useEffect(() => {
+    if (moreLinks.some((l) => l.href === pathname)) setMoreOpen(true);
+  }, [pathname]);
 
   // Escape closes; page behind does not scroll while the panel is open.
   useEffect(() => {
@@ -86,7 +93,7 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
       >
         <div className={styles.drawerTop}>
           <Link href="/" className={styles.logo} onClick={close}>
-            <span className={styles.logoSymbol}>A</span>
+            <img src="/brand/ascenda-mark.png" alt="" className={styles.logoMark} width={32} height={32} />
             ASCENDA
           </Link>
           <button
@@ -115,19 +122,37 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
             </Link>
           ))}
 
-          <p className={`${styles.menuLabel} ${styles.menuLabelGap}`}>MORE</p>
-          {moreLinks.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              onClick={close}
-              className={`${styles.menuLink} ${styles.menuLinkSmall} ${pathname === l.href ? styles.menuLinkOn : ""}`}
+          <button
+            type="button"
+            className={`${styles.menuLabel} ${styles.menuLabelGap} ${styles.moreToggle}`}
+            aria-expanded={moreOpen}
+            aria-controls="ascenda-more-links"
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <span>MORE</span>
+            <span
+              className={`${styles.moreChevron} ${moreOpen ? styles.moreChevronOpen : ""}`}
+              aria-hidden="true"
             >
-              <span />
-              <span>{l.label}</span>
-              <span aria-hidden="true">↗</span>
-            </Link>
-          ))}
+              ▾
+            </span>
+          </button>
+          {moreOpen && (
+            <div id="ascenda-more-links">
+              {moreLinks.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={close}
+                  className={`${styles.menuLink} ${styles.menuLinkSmall} ${pathname === l.href ? styles.menuLinkOn : ""}`}
+                >
+                  <span />
+                  <span>{l.label}</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className={styles.menuFooter}>
@@ -177,7 +202,7 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
         </button>
 
         <Link href="/" className={styles.logo}>
-          <span className={styles.logoSymbol}>A</span>
+          <img src="/brand/ascenda-mark.png" alt="" className={styles.logoMark} width={32} height={32} />
           ASCENDA
         </Link>
       </div>

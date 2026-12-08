@@ -50,6 +50,7 @@ type Props = {
   lead: string;
   submitLabel: string;
   afterSaveHref?: string; // redirect after saving profile (first-time setup)
+  assessmentHref?: string; // optional link card shown under the summary (Profile page)
 };
 
 /** Full-page profile editor, used by Profile setup (first time) and Profile (edit later). */
@@ -60,6 +61,7 @@ export default function ProfileForm({
   lead,
   submitLabel,
   afterSaveHref,
+  assessmentHref,
 }: Props) {
   const router = useRouter(); // For redirect after saving profile and first-time setup.
   const [p, setP] = useState<Profile>(EMPTY);
@@ -172,6 +174,7 @@ export default function ProfileForm({
 
       <div className={styles.grid}>
         {/* Left: live summary */}
+        <div className={styles.side}>
         <aside className={styles.summary} aria-label="Profile summary">
           <div className={styles.avatar} aria-hidden="true">
             {(name || user?.email || "A").charAt(0).toUpperCase()}
@@ -207,6 +210,19 @@ export default function ProfileForm({
             </div>
           </dl>
         </aside>
+        {assessmentHref && (
+          <Link href={assessmentHref} className={styles.assessLink}>
+            <span className={styles.assessKicker}>Assessment</span>
+            <span className={styles.assessTitle}>Establish your baseline</span>
+            <span className={styles.assessText}>
+              Measure your starting performance to personalize training.
+            </span>
+            <span className={styles.assessArrow} aria-hidden="true">
+              ↗
+            </span>
+          </Link>
+        )}
+        </div>
 
         {/* Right: form sections */}
         <div className={styles.sections}>
