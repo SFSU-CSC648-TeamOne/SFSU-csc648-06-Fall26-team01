@@ -814,7 +814,7 @@ export default function TrainingHistoryPage() {
               className={`${s.btn} ${s.btnGhost}`}
               style={{ padding: "12px 18px" }}
             >
-              Detailed progress ↗
+              View full progress ↗
             </Link>
           </div>
 
