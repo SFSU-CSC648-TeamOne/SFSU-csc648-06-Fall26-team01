@@ -1,4 +1,5 @@
-from decimal import Decimal
+import pytest
+# from decimal import Decimal
 
 from app.services.program_definitions import (
     get_program_definition,
@@ -7,6 +8,7 @@ from app.services.program_definitions import (
 from app.services.program_targets import (
     CATALOG_EXERCISE_IDS,
     compute_targets,
+    round_up_to_step_kg,
 )
 
 BW = get_program_definition("bw")
@@ -96,17 +98,77 @@ def test_bodyweight_program_never_has_a_weight():
         assert spec.load_basis == "bodyweight"
         assert spec.target_weight_kg is None
 
-def test_loaded_program_uses_the_tested_weight_only_for_tested_lifts():
+def lb(kg):
+    return round(float(kg) * 2.2046226218, 1)
+
+def test_loaded_program_prescribes_weight_only_for_tested_lifts():
     targets = compute_targets(LDW, ldw_results(load=42.5))
 
     bench = targets[(1, 1, "dumbbell-bench-press")]
     assert bench.load_basis == "external"
-    assert bench.target_weight_kg == Decimal("42.50")
+    assert bench.target_weight_kg is not None
 
     # Related lifts have no known load, so none is guessed.
     fly = targets[(1, 1, "cable-fly")]
     assert fly.load_basis == "none"
     assert fly.target_weight_kg is None
+
+def test_loaded_lift_is_prescribed_from_estimated_1rm_315_lb_for_12_reps():
+    # 315 lb for 12 reps -> Epley 1RM 441 lb.
+    kg = 315 / 2.2046226218
+    results = ldw_results(bench=12, squat=12, rdl=12, load=kg)
+    targets = compute_targets(LDW, results)
+
+    # (week, expected load in lb, expected sets, expected reps)
+    expected = [(1, 335, 3, 9), (2, 350, 3, 8), (3, 350, 4, 8), (4, 370, 4, 6)]
+    for week, pounds, sets, reps in expected:
+        spec = targets[(week, 1, "dumbbell-bench-press")]
+        assert lb(spec.target_weight_kg) == pounds
+        assert (spec.set_count, spec.target_reps) == (sets, reps)
+
+def test_each_assessed_lift_uses_its_own_1rm():
+    kgs = {
+        "bench": 100 / 2.2046226218,
+        "squat": 200 / 2.2046226218,
+        "rdl": 150 / 2.2046226218,
+    }
+    results = [
+        {"exercise_id": "dumbbell-bench-press", "value": 10, "load_kg": kgs["bench"]},
+        {"exercise_id": "box-squat", "value": 10, "load_kg": kgs["squat"]},
+        {"exercise_id": "romanian-deadlift", "value": 10, "load_kg": kgs["rdl"]},
+    ]
+    targets = compute_targets(LDW, results)
+    bench = targets[(1, 1, "dumbbell-bench-press")].target_weight_kg
+    squat = targets[(1, 3, "box-squat")].target_weight_kg
+    rdl = targets[(1, 3, "romanian-deadlift")].target_weight_kg
+    assert bench < rdl < squat
+
+def test_loaded_targets_round_up_to_5_lb_steps():
+    for load in (40.0, 61.3, 87.7, 142.9):
+        targets = compute_targets(LDW, ldw_results(load=load))
+        for spec in targets.values():
+            if spec.target_weight_kg is not None:
+                assert round(lb(spec.target_weight_kg)) % 5 == 0
+
+def test_round_up_to_step_examples():
+    assert lb(round_up_to_step_kg(21 / 2.2046226218)) == 25
+    assert lb(round_up_to_step_kg(23 / 2.2046226218)) == 25
+    assert lb(round_up_to_step_kg(25 / 2.2046226218)) == 25
+
+def test_loaded_program_keeps_scheme_sets_for_heavy_low_rep_tests():
+    kg = 135 / 2.2046226218
+    for reps in (1, 3, 5, 8):
+        targets = compute_targets(LDW, ldw_results(bench=reps, squat=reps, rdl=reps, load=kg))
+        for (week, _day, _slug), spec in targets.items():
+            assert spec.set_count == LDW.weeks[week - 1].sets
+
+def test_bodyweight_low_baseline_still_uses_two_sets():
+    assert compute_targets(BW, bw_results(push=5))[(1, 1, "incline-push-up")].set_count == 2
+
+def test_tested_reps_outside_1_to_12_are_rejected():
+    for reps in (13, 20):
+        with pytest.raises(ValueError):
+            compute_targets(LDW, ldw_results(bench=reps, squat=8, rdl=8))
 
 def test_loaded_lift_without_a_recorded_load_has_no_weight_target():
     targets = compute_targets(LDW, ldw_results(load=0))
