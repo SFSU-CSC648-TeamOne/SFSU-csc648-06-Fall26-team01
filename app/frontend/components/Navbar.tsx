@@ -40,6 +40,7 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const [moreOpen, setMoreOpen] = useState(false); // MORE dropdown inside the menu
 
   useEffect(() => setMounted(true), []);
 
