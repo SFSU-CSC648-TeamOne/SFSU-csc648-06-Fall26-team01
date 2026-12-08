@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import styles from "../programs.module.css";
 import Navbar from "../../../components/Navbar";
 import AdaptationRecommendations from "../../../components/AdaptationRecommendations";
@@ -106,6 +112,66 @@ export default function ProgramView({ program, days: templateDays }: Props) {
 
   const core = day.exercises.filter((e) => e.role === "core");
   const optional = day.exercises.filter((e) => e.role === "accessory");
+  const exerciseNames: Record<number, string> = {};
+
+    for (const exercise of day.exercises) {
+      for (const set of exercise.plannedSets ?? []) {
+        exerciseNames[set.exercise_id] = exercise.exercise.name;
+      }
+    }
+
+  function renderExerciseTimeline(
+    renderRecommendations?: (
+      prescriptionSetIds: readonly number[]
+    ) => ReactNode
+  ) {
+    return (
+      <ol className={styles.timeline}>
+        {core.map((e) => (
+          <TimelineItem
+            key={e.key}
+            e={e}
+            slug={program.slug}
+            enrolled={!!programInstanceId}
+            checked={loggedKeys.has(e.key)}
+            recommendations={renderRecommendations?.(
+              (e.plannedSets ?? []).map((set) => set.id)
+            )}
+          />
+        ))}
+
+        {isDayComplete(day) && (
+          <li className={styles.pillRow}>
+            <span className={styles.pillDone}>
+              Workout Complete
+            </span>
+          </li>
+        )}
+
+        {optional.length > 0 && (
+          <li className={styles.pillRow}>
+            <span className={styles.pillOpt}>
+              Optional
+            </span>
+          </li>
+        )}
+
+        {optional.map((e) => (
+          <TimelineItem
+            key={e.key}
+            e={e}
+            slug={program.slug}
+            enrolled={!!programInstanceId}
+            checked={loggedKeys.has(e.key)}
+            recommendations={renderRecommendations?.(
+              (e.plannedSets ?? []).map((set) => set.id)
+            )}
+          />
+        ))}
+      </ol>
+    );
+  }
+
 
   function scrollStrip(dir: 1 | -1) {
     stripRef.current?.scrollBy({ left: dir * 280, behavior: "smooth" });
@@ -346,19 +412,7 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                         </button>
                       </div>
                     )}
-
-                    {!day.rest &&
-                      day.prescription?.status === "planned" &&
-                      programInstanceId !== null && (
-                        <AdaptationRecommendations
-                          key={day.prescription.id}
-                          prescriptionId={day.prescription.id}
-                          programInstanceId={programInstanceId}
-                          onApplied={refresh}
-                        />
-                      )}
                   </div>
-
                   {day.rest ? (
                     <div className={styles.restBox}>
                       <p>
@@ -367,41 +421,19 @@ export default function ProgramView({ program, days: templateDays }: Props) {
                         {day.number + 1 <= 28 ? day.number + 1 : day.number}.
                       </p>
                     </div>
+                  ) : day.prescription?.status === "planned" &&
+                      programInstanceId !== null ? (
+                    <AdaptationRecommendations
+                      key={day.prescription.id}
+                      prescriptionId={day.prescription.id}
+                      programInstanceId={programInstanceId}
+                      exerciseNames={exerciseNames}
+                      onApplied={refresh}
+                      renderExercises={renderExerciseTimeline}
+                    />
                   ) : (
-                    <ol className={styles.timeline}>
-                      {core.map((e) => (
-                        <TimelineItem
-                          key={e.key}
-                          e={e}
-                          slug={program.slug}
-                          enrolled={!!programInstanceId}
-                          checked={loggedKeys.has(e.key)}
-                        />
-                      ))}
-                      {isDayComplete(day) && (
-                        <li className={styles.pillRow}>
-                          <span className={styles.pillDone}>
-                            Workout Complete
-                          </span>
-                        </li>
-                      )}
-                      {optional.length > 0 && (
-                        <li className={styles.pillRow}>
-                          <span className={styles.pillOpt}>Optional</span>
-                        </li>
-                      )}
-                      {optional.map((e) => (
-                        <TimelineItem
-                          key={e.key}
-                          e={e}
-                          slug={program.slug}
-                          enrolled={!!programInstanceId}
-                          checked={loggedKeys.has(e.key)}
-                        />
-                      ))}
-                    </ol>
+                    renderExerciseTimeline()
                   )}
-
                   {isDayComplete(day) && day.number < days.length && (
                     <div className={styles.completeRow}>
                       <button
@@ -538,12 +570,14 @@ function TimelineItem({
   enrolled,
   checked,
   optional,
+  recommendations,
 }: {
   e: Ex;
   slug: string;
   enrolled: boolean;
   checked: boolean;
   optional?: boolean;
+  recommendations?: ReactNode;
 }) {
   const router = useRouter();
   const open = () => router.push(`/programs/${slug}/exercise/${e.key}`);
@@ -556,6 +590,11 @@ function TimelineItem({
         >
           {checked ? "✓" : ""}
         </span>
+        {recommendations && (
+          <div style={{ gridColumn: "2 / -1" }}>
+            {recommendations}
+          </div>
+        )}
       {/* The whole card opens this exercise's own workout page. */}
       <div
         className={`${styles.workoutCard} ${cardStyles.cardClickable}`}

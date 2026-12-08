@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/auth";
 import ProgramPropagation, {
   type ApprovedChange,
@@ -88,6 +88,12 @@ type Props = {
   programInstanceId?: number | null;
   exerciseNames?: Record<number, string>;
   onApplied?: () => void;
+
+  renderExercises?: (
+    renderRecommendations: (
+      prescriptionSetIds: readonly number[]
+    ) => ReactNode
+  ) => ReactNode;
 };
 
 const ACTION_LABELS: Record<AdaptationAction, string> = {
@@ -389,6 +395,7 @@ export default function AdaptationRecommendations({
   programInstanceId = null,
   exerciseNames = {},
   onApplied,
+  renderExercises,
 }: Props) {
   const [data, setData] =
     useState<PrescriptionAdaptationResponse | null>(null);
@@ -529,14 +536,21 @@ export default function AdaptationRecommendations({
 
       setSelectedIds(new Set());
 
+
       setApprovedChanges(
         approvals.map((approval) => ({
           prescription_set_id: approval.prescription_set_id,
+          exercise_id: selected.find(
+            (item) =>
+              item.prescription_set_id ===
+              approval.prescription_set_id
+          )?.exercise_id,
           adjustment_type: approval.adjustment_type,
           previous_value: approval.expected_previous_value,
           approved_value: approval.expected_proposed_value,
         }))
       );
+
 
       setSuccess(
         `${response.updated_set_count} adjustment` +
@@ -605,7 +619,7 @@ export default function AdaptationRecommendations({
           {approvalError}
         </p>
       )}
-
+      {renderExercises?.(renderRecommendations)}
       {loading ? (
         <p role="status">
           Analyzing workout recommendations...
@@ -648,25 +662,13 @@ export default function AdaptationRecommendations({
             <p>
               This prescription has no sets to evaluate.
             </p>
-          ) : (
-            <div style={{ display: "grid", gap: 16 }}>
-              {data.sets.map((item) => (
-                <RecommendationCard
-                  key={item.prescription_set_id}
-                  item={item}
-                  exerciseName={
-                    exerciseNames[item.exercise_id] ??
-                    `Exercise #${item.exercise_id}`
-                  }
-                  selected={selectedIds.has(
-                    item.prescription_set_id
-                  )}
-                  disabled={applying}
-                  onToggle={toggleSelection}
-                />
-              ))}
-            </div>
-          )}
+          ) : !renderExercises ? (
+            renderRecommendations(
+              data.sets.map(
+                (item) => item.prescription_set_id
+              )
+            )
+          ) : null}
 
           {eligibleCount > 0 && (
             <div
@@ -749,4 +751,45 @@ export default function AdaptationRecommendations({
         )}
     </section>
   );
+
+function renderRecommendations(
+  prescriptionSetIds: readonly number[]
+): ReactNode {
+  if (loading || error || !data) return null;
+
+  const matchingIds = new Set(prescriptionSetIds);
+
+  const recommendations = data.sets.filter(
+    (item) =>
+      matchingIds.has(item.prescription_set_id)
+  );
+
+  if (recommendations.length === 0) return null;
+
+  return (
+    <div
+      style={{
+        display: "grid",
+        gap: 12,
+        marginBottom: 16,
+      }}
+    >
+      {recommendations.map((item) => (
+        <RecommendationCard
+          key={item.prescription_set_id}
+          item={item}
+          exerciseName={
+            exerciseNames[item.exercise_id] ??
+            `Exercise #${item.exercise_id}`
+          }
+          selected={selectedIds.has(
+            item.prescription_set_id
+          )}
+          disabled={applying}
+          onToggle={toggleSelection}
+        />
+      ))}
+    </div>
+  );
+}
 }
