@@ -245,3 +245,32 @@
     font-size: 0.85rem;
   }
 }
+
+/* MORE dropdown toggle in the side menu */
+.moreToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.65rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.moreToggle:hover,
+.moreToggle:focus-visible {
+  background: rgba(88, 120, 255, 0.16);
+  outline: none;
+}
+
+.moreChevron {
+  font-size: 0.9rem;
+  transition: transform 0.2s ease;
+}
+
+.moreChevronOpen {
+  transform: rotate(180deg);
+}
