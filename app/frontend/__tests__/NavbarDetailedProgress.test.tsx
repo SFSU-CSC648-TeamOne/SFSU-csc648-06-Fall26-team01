@@ -20,25 +20,20 @@ jest.mock("next/link", () => {
   };
 });
 
-describe("Navbar menu: Detailed progress", () => {
+describe("Navbar menu: Progress", () => {
   beforeEach(() => {
     (usePathname as jest.Mock).mockReturnValue("/dashboard");
   });
 
-  test("the MORE section links to the detailed progress page", () => {
+  test("the main menu has a Progress link to the progress page", () => {
     render(<Navbar />);
 
     fireEvent.click(
       screen.getByRole("button", { name: /open navigation menu/i })
     );
 
-    // If MORE is a dropdown, open it first.
-    const more = screen.queryByRole("button", { name: "MORE" });
-    if (more && more.getAttribute("aria-expanded") === "false") {
-      fireEvent.click(more);
-    }
-
-    const link = screen.getByRole("link", { name: /detailed progress/i });
+    // Progress is a main menu item, so MORE does not need to be opened.
+    const link = screen.getByRole("link", { name: /progress/i });
     expect(link).toHaveAttribute("href", "/progress");
   });
 });
