@@ -550,3 +550,164 @@ def test_logging_accessory_does_not_automatically_set_target(
         s["target_weight_kg"] is None
         for s in accessory_sets
     )
+
+@pytest.mark.parametrize(
+    "exercise_slug, expected_sets, expected_reps, expected_basis",
+    [
+        ("dumbbell-lateral-raise", 3, 12, "external"),
+        ("cable-fly", 3, 12, "external"),
+        ("triceps-pushdown", 3, 12, "external"),
+        ("dumbbell-curl", 3, 12, "external"),
+        ("bulgarian-split-squat", 3, 10, "external"),
+        ("pull-up", 3, 5, "bodyweight"),
+        ("banded-scapular-retraction", 3, 15, "none"),
+    ],
+)
+def test_enrollment_persists_independent_exercise_schemes(
+    client,
+    make_user,
+    exercises,
+    exercise_slug,
+    expected_sets,
+    expected_reps,
+    expected_basis,
+):
+    user = make_user()
+
+    response = post_baseline(
+        client, user, "ldw", LDW_RESULTS
+    )
+    assert response.status_code == 201, response.text
+
+    schedule = get_schedule(client, user, "ldw")
+
+    assert len(schedule) == 20
+
+    exercise_id = CATALOG_EXERCISE_IDS[exercise_slug]
+    matching_weeks = set()
+
+    for day in schedule:
+        matching_sets = [
+            s
+            for s in day["sets"]
+            if s["exercise_id"] == exercise_id
+        ]
+
+        if not matching_sets:
+            continue
+
+        matching_weeks.add(day["program_week"])
+
+        assert len(matching_sets) == expected_sets
+
+        assert sorted(
+            s["set_number"] for s in matching_sets
+        ) == list(range(1, expected_sets + 1))
+
+        for prescribed_set in matching_sets:
+            assert prescribed_set["target_reps"] == expected_reps
+            assert prescribed_set["load_basis"] == expected_basis
+            assert prescribed_set["target_weight_kg"] is None
+            assert prescribed_set["target_duration_seconds"] is None
+
+    assert matching_weeks == {1, 2, 3, 4}
+
+def test_independent_prescriptions_do_not_depend_on_assessment(
+    client, make_user, exercises
+):
+    first_user = make_user(
+        email="lower-baseline@example.com"
+    )
+
+    second_user = make_user(
+        email="higher-baseline@example.com"
+    )
+
+    low_results = [
+        {**result, "value": 3, "load_kg": 20}
+        for result in LDW_RESULTS
+    ]
+
+    high_results = [
+        {**result, "value": 12, "load_kg": 100}
+        for result in LDW_RESULTS
+    ]
+
+    first_response = post_baseline(
+        client, first_user, "ldw", low_results
+    )
+
+    second_response = post_baseline(
+        client, second_user, "ldw", high_results
+    )
+
+    assert first_response.status_code == 201, first_response.text
+    assert second_response.status_code == 201, second_response.text
+
+    first_schedule = get_schedule(
+        client, first_user, "ldw"
+    )
+
+    second_schedule = get_schedule(
+        client, second_user, "ldw"
+    )
+
+    independent_ids = {
+        CATALOG_EXERCISE_IDS[slug]
+        for slug in (
+            "dumbbell-lateral-raise",
+            "cable-fly",
+            "triceps-pushdown",
+            "dumbbell-curl",
+            "bulgarian-split-squat",
+            "pull-up",
+            "banded-scapular-retraction",
+        )
+    }
+
+    def independent_targets(schedule):
+        return {
+            (
+                day["program_week"],
+                day["program_day"],
+                s["exercise_id"],
+                s["set_number"],
+            ): (
+                s["target_reps"],
+                s["target_duration_seconds"],
+                s["target_weight_kg"],
+                s["load_basis"],
+            )
+            for day in schedule
+            for s in day["sets"]
+            if s["exercise_id"] in independent_ids
+        }
+
+    first_targets = independent_targets(first_schedule)
+    second_targets = independent_targets(second_schedule)
+
+    assert first_targets
+    assert first_targets == second_targets
+
+    # Assessed lifts must still differ between users.
+    bench_id = CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
+
+    first_bench = next(
+        s
+        for s in first_schedule[0]["sets"]
+        if s["exercise_id"] == bench_id
+    )
+
+    second_bench = next(
+        s
+        for s in second_schedule[0]["sets"]
+        if s["exercise_id"] == bench_id
+    )
+
+    assert first_bench["target_weight_kg"] is not None
+    assert second_bench["target_weight_kg"] is not None
+
+    assert (
+        second_bench["target_weight_kg"]
+        > first_bench["target_weight_kg"]
+    )

@@ -156,12 +156,33 @@ def test_round_up_to_step_examples():
     assert lb(round_up_to_step_kg(23 / 2.2046226218)) == 25
     assert lb(round_up_to_step_kg(25 / 2.2046226218)) == 25
 
-def test_loaded_program_keeps_scheme_sets_for_heavy_low_rep_tests():
+
+def test_assessed_loaded_lifts_keep_weekly_scheme_sets():
+    assessed_lifts = {
+        "dumbbell-bench-press",
+        "box-squat",
+        "romanian-deadlift",
+    }
+
     kg = 135 / 2.2046226218
-    for reps in (1, 3, 5, 8):
-        targets = compute_targets(LDW, ldw_results(bench=reps, squat=reps, rdl=reps, load=kg))
-        for (week, _day, _slug), spec in targets.items():
-            assert spec.set_count == LDW.weeks[week - 1].sets
+
+    for reps in (1, 3, 5, 8, 12):
+        targets = compute_targets(
+            LDW,
+            ldw_results(
+                bench=reps,
+                squat=reps,
+                rdl=reps,
+                load=kg,
+            ),
+        )
+
+        for (week, _day, slug), spec in targets.items():
+            if slug in assessed_lifts:
+                assert spec.set_count == LDW.weeks[week - 1].sets
+                assert spec.target_weight_kg is not None
+                assert spec.load_basis == "external"
+
 
 def test_bodyweight_low_baseline_still_uses_two_sets():
     assert compute_targets(BW, bw_results(push=5))[(1, 1, "incline-push-up")].set_count == 2
@@ -243,3 +264,130 @@ def test_banded_scapular_retraction_has_unspecified_resistance():
     for spec in matching:
         assert spec.load_basis == "none"
         assert spec.target_weight_kg is None
+
+@pytest.mark.parametrize(
+    "exercise_slug, expected_sets, expected_reps, expected_basis",
+    [
+        ("dumbbell-lateral-raise", 3, 12, "external"),
+        ("cable-fly", 3, 12, "external"),
+        ("triceps-pushdown", 3, 12, "external"),
+        ("dumbbell-curl", 3, 12, "external"),
+        ("bulgarian-split-squat", 3, 10, "external"),
+        ("pull-up", 3, 5, "bodyweight"),
+        ("banded-scapular-retraction", 3, 15, "none"),
+    ],
+)
+def test_independent_exercise_prescription_schemes(
+    exercise_slug,
+    expected_sets,
+    expected_reps,
+    expected_basis,
+):
+    targets = compute_targets(LDW, ldw_results())
+
+    matching = [
+        (week, spec)
+        for (week, _day, slug), spec in targets.items()
+        if slug == exercise_slug
+    ]
+
+    assert matching
+
+    assert {week for week, _ in matching} == {
+        1, 2, 3, 4
+    }
+
+    for _, spec in matching:
+        assert spec.set_count == expected_sets
+        assert spec.target_reps == expected_reps
+        assert spec.load_basis == expected_basis
+        assert spec.target_weight_kg is None
+        assert spec.target_duration_seconds is None
+        assert spec.regression_needed is False
+
+@pytest.mark.parametrize(
+    "exercise_slug",
+    [
+        "dumbbell-lateral-raise",
+        "cable-fly",
+        "triceps-pushdown",
+        "dumbbell-curl",
+        "bulgarian-split-squat",
+        "pull-up",
+        "banded-scapular-retraction",
+    ],
+)
+def test_unassessed_exercises_are_independent_of_baseline(
+    exercise_slug,
+):
+    low_targets = compute_targets(
+        LDW,
+        ldw_results(
+            bench=1,
+            squat=2,
+            rdl=3,
+            load=20.0,
+        ),
+    )
+
+    high_targets = compute_targets(
+        LDW,
+        ldw_results(
+            bench=12,
+            squat=11,
+            rdl=10,
+            load=100.0,
+        ),
+    )
+
+    matching_keys = [
+        key
+        for key in low_targets
+        if key[2] == exercise_slug
+    ]
+
+    assert matching_keys
+
+    for key in matching_keys:
+        assert low_targets[key] == high_targets[key]
+
+@pytest.mark.parametrize(
+    "exercise_slug",
+    [
+        "dumbbell-bench-press",
+        "box-squat",
+        "romanian-deadlift",
+    ],
+)
+def test_assessed_lifts_remain_responsive_to_baseline(
+    exercise_slug,
+):
+    low_targets = compute_targets(
+        LDW,
+        ldw_results(load=20.0),
+    )
+
+    high_targets = compute_targets(
+        LDW,
+        ldw_results(load=100.0),
+    )
+
+    matching_keys = [
+        key
+        for key in low_targets
+        if key[2] == exercise_slug
+    ]
+
+    assert matching_keys
+
+    for key in matching_keys:
+        low = low_targets[key]
+        high = high_targets[key]
+
+        assert low.target_weight_kg is not None
+        assert high.target_weight_kg is not None
+
+        assert high.target_weight_kg > low.target_weight_kg
+        assert high.set_count == low.set_count
+        assert low.load_basis == "external"
+        assert high.load_basis == "external"
