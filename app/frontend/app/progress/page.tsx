@@ -14,15 +14,18 @@ import MovementGroupChart, {
   type MovementGroupProgress,
 } from "../../components/progress/MovementGroupChart";
 import AdaptationRecommendations from "../../components/AdaptationRecommendations";
+import VolumeChart from "../../components/progress/VolumeChart";
 
 import { api, useRequireAuth } from "../../lib/auth";
 import {
-  fmtDate,
-  volume,
   type Page,
   type RecordDetail,
   type RecordSummary,
 } from "../../lib/records";
+import {
+  buildVolumeSeries,
+  volumeChange as computeVolumeChange,
+} from "../../lib/volumeSeries";
 
 import s from "../screens.module.css";
 
@@ -294,33 +297,8 @@ export default function ProgressPage() {
   // Training volume chart
   // --------------------------------------------------
 
-  const points = [...records]
-    .sort(
-      (a, b) =>
-        new Date(a.performed_at).getTime() -
-        new Date(b.performed_at).getTime()
-    )
-    .slice(-10)
-    .map((record) => ({
-      label: fmtDate(record.performed_at).slice(0, 6),
-      value: volume(record),
-      id: record.id,
-    }));
-
-  const maxVolume = Math.max(
-    1,
-    ...points.map((point) => point.value)
-  );
-
-  const firstVolume = points[0]?.value ?? 0;
-  const lastVolume = points[points.length - 1]?.value ?? 0;
-
-  const volumeChange =
-    firstVolume > 0
-      ? Math.round(
-          ((lastVolume - firstVolume) / firstVolume) * 100
-        )
-      : null;
+  const points = buildVolumeSeries(records);
+  const volumeChange = computeVolumeChange(points);
 
   // --------------------------------------------------
   // Adaptive prescription selection
@@ -418,40 +396,13 @@ export default function ProgressPage() {
                 </p>
               )}
 
-            <div
-              className={s.bars}
-              role="img"
-              aria-label="Training volume per workout"
-            >
-              {points.map((point) => (
-                <div
-                  key={point.id}
-                  className={s.bar}
-                  style={{
-                    height: `${
-                      (point.value / maxVolume) * 100
-                    }%`,
-                  }}
-                >
-                  <span>
-                    {Math.round(point.value)}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div className={s.barLabels}>
-              {points.map((point) => (
-                <span key={point.id}>
-                  {point.label}
-                </span>
-              ))}
-            </div>
+            <VolumeChart points={points} />
 
             <p
               className={s.muted}
               style={{ marginTop: 16 }}
             >
+              Showing your latest 10 workouts.
               Training volume measures recorded
               repetitions multiplied by external
               weight. Bodyweight-only work may
