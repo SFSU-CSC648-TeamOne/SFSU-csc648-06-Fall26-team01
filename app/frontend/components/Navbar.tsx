@@ -177,7 +177,7 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
         </button>
 
         <Link href="/" className={styles.logo}>
-          <span className={styles.logoSymbol}>A</span>
+          <img src="/brand/ascenda-mark.png" alt="" className={styles.logoMark} width={32} height={32} />
           ASCENDA
         </Link>
       </div>
