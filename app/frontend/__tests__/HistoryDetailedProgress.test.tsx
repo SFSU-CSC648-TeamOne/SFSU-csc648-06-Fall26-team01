@@ -25,7 +25,7 @@ jest.mock("next/link", () => {
 
 const mockApi = api as jest.Mock;
 
-describe("History page Detailed progress button", () => {
+describe("History page full progress button", () => {
   beforeEach(() => {
     mockApi.mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 });
   });
@@ -34,7 +34,7 @@ describe("History page Detailed progress button", () => {
     render(<HistoryPage />);
 
     const link = await screen.findByRole("link", {
-      name: /detailed progress/i,
+      name: /view full progress/i,
     });
 
     expect(link).toHaveAttribute("href", "/progress");
