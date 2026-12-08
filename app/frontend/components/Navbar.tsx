@@ -12,6 +12,7 @@ const mainLinks = [
   { label: "Home", href: "/dashboard" },
   { label: "Profile", href: "/profile" },
   { label: "Training history", href: "/history" },
+  { label: "Progress", href: "/progress" },
   { label: "Ascenda Chat", href: "/chat" },
 ];
 
@@ -21,7 +22,6 @@ const moreLinks = [
   { label: "Program library", href: "/programs/library" },
   { label: "Exercises", href: "/search" },
   { label: "Workouts", href: "/workouts" },
-  { label: "Detailed progress", href: "/progress" },
   { label: "Team", href: "/about" },
 ];
 
