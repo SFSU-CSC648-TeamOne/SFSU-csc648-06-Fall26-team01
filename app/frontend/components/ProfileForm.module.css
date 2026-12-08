@@ -57,9 +57,19 @@
     padding: 24px 16px 48px;
   }
 }
-.summary {
+.side {
   position: sticky;
   top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (max-width: 960px) {
+  .side {
+    position: static;
+  }
+}
+.summary {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 16px;

@@ -174,6 +174,7 @@ export default function ProfileForm({
 
       <div className={styles.grid}>
         {/* Left: live summary */}
+        <div className={styles.side}>
         <aside className={styles.summary} aria-label="Profile summary">
           <div className={styles.avatar} aria-hidden="true">
             {(name || user?.email || "A").charAt(0).toUpperCase()}
@@ -209,6 +210,7 @@ export default function ProfileForm({
             </div>
           </dl>
         </aside>
+        </div>
 
         {/* Right: form sections */}
         <div className={styles.sections}>
