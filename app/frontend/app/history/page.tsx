@@ -811,7 +811,8 @@ export default function TrainingHistoryPage() {
 
             <Link
               href="/progress"
-              style={{ color: "#9fb0ff", fontSize: "13px" }}
+              className={`${s.btn} ${s.btnGhost}`}
+              style={{ padding: "12px 18px" }}
             >
               Detailed progress ↗
             </Link>
