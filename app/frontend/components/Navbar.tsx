@@ -47,6 +47,11 @@ export default function Navbar({ signedIn: forced, actions }: Props) {
   // Close when the route changes.
   useEffect(() => setOpen(false), [pathname]);
 
+  // Open MORE by default when the current page is one of its links.
+  useEffect(() => {
+    if (moreLinks.some((l) => l.href === pathname)) setMoreOpen(true);
+  }, [pathname]);
+
   // Escape closes; page behind does not scroll while the panel is open.
   useEffect(() => {
     if (!open) return;
