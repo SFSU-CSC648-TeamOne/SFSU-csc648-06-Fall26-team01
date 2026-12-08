@@ -307,3 +307,66 @@ def test_loaded_program_pull_up_prescription(
     assert pull_ups
     assert {s["load_basis"] for s in pull_ups} == {"bodyweight"}
     assert {s["target_weight_kg"] for s in pull_ups} == {None}
+
+
+
+def _bench_set_and_body(client, user):
+    day_one = get_schedule(client, user, "ldw")[0]
+    bench = next(
+        s
+        for s in day_one["sets"]
+        if s["exercise_id"] == CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
+    )
+    entry = {
+        "exercise_id": bench["exercise_id"],
+        "set_number": bench["set_number"],
+        "reps": bench["target_reps"],
+        "status": "completed",
+        "prescription_set_id": bench["id"],
+    }
+    body = {
+        "program_slug": "ldw",
+        "program_week": day_one["program_week"],
+        "program_day": day_one["program_day"],
+        "entries": [entry],
+    }
+    return bench, entry, body
+
+
+def test_completed_loaded_set_without_weight_is_rejected(
+    client, make_user, exercises
+):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    _bench, _entry, body = _bench_set_and_body(client, user)
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 422, response.text
+
+
+def test_loaded_set_takes_its_load_basis_from_the_prescription(
+    client, make_user, exercises
+):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    bench, entry, body = _bench_set_and_body(client, user)
+    entry["weight_kg"] = bench["target_weight_kg"]
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
+    saved = response.json()["entries"][0]
+    assert saved["load_basis"] == "external"
+    assert saved["weight_kg"] == bench["target_weight_kg"]
+
+def test_skipped_loaded_set_does_not_need_a_weight(client, make_user, exercises):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    _bench, entry, body = _bench_set_and_body(client, user)
+    entry["status"] = "skipped"
+    entry["reps"] = None
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
