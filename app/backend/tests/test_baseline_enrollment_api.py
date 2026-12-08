@@ -360,6 +360,20 @@ def test_loaded_set_takes_its_load_basis_from_the_prescription(
     assert saved["load_basis"] == "external"
     assert saved["weight_kg"] == bench["target_weight_kg"]
 
+
+def test_completed_loaded_set_accepts_zero_weight(client, make_user, exercises):
+    user = make_user()
+    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    _bench, entry, body = _bench_set_and_body(client, user)
+    entry["weight_kg"] = 0
+
+    response = client.post("/api/workout-records", json=body, headers=user["headers"])
+
+    assert response.status_code == 201, response.text
+    saved = response.json()["entries"][0]
+    assert saved["weight_kg"] == 0
+    assert saved["load_basis"] == "external"
+
 def test_skipped_loaded_set_does_not_need_a_weight(client, make_user, exercises):
     user = make_user()
     assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201

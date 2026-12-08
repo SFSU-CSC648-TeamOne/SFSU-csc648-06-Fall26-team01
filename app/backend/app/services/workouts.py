@@ -240,7 +240,7 @@ def _validate_entries(
             and prescribed_set.load_basis
             in {LoadBasis.external.value, LoadBasis.added.value}
         ):
-            if entry.weight_kg is None or entry.weight_kg <= 0:
+            if entry.weight_kg is None or entry.weight_kg < 0:
                 raise ValidationFailed(
                     "Completed sets with an external load require weight_kg."
                 )
