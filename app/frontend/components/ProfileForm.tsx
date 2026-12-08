@@ -210,6 +210,18 @@ export default function ProfileForm({
             </div>
           </dl>
         </aside>
+        {assessmentHref && (
+          <Link href={assessmentHref} className={styles.assessLink}>
+            <span className={styles.assessKicker}>Assessment</span>
+            <span className={styles.assessTitle}>Establish your baseline</span>
+            <span className={styles.assessText}>
+              Measure your starting performance to personalize training.
+            </span>
+            <span className={styles.assessArrow} aria-hidden="true">
+              ↗
+            </span>
+          </Link>
+        )}
         </div>
 
         {/* Right: form sections */}
