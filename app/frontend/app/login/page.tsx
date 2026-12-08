@@ -35,6 +35,7 @@ export default function LoginPage() {
 
       <section className={`${s.wrap} ${s.narrow}`}>
         <div>
+          <img src="/brand/ascenda-logo.png" alt="Ascenda" className={s.authLogo} width={140} height={134} />
           <p className={s.kicker}>Log in</p>
 
           <h1 className={s.h1}>
