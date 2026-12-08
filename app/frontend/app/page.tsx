@@ -414,7 +414,7 @@ export default function HomePage() {
       {/* FOOTER */}
       <footer>
         <Link href="/" className="logo">
-          <span className="logo-symbol">A</span>
+          <img src="/brand/ascenda-mark.png" alt="" className="logo-mark" width={27} height={27} />
           ASCENDA
         </Link>
 
