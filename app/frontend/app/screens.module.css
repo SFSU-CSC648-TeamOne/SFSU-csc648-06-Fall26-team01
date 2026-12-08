@@ -635,4 +635,6 @@ a.row:hover {
   height: auto;
   margin-bottom: 24px;
   border-radius: 12px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 70% at center, #000 60%, transparent 100%);
+  mask-image: radial-gradient(ellipse 70% 70% at center, #000 60%, transparent 100%);
 }
