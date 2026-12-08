@@ -85,6 +85,22 @@ BODYWEIGHT_EXERCISES = frozenset({
     "plank",
 })
 
+# Exercises that use measurable external resistance in LDW.
+# A missing target_weight_kg means the user selects their own
+# starting resistance, not that the exercise is unweighted.
+#
+# Update this configuration when changing the LDW exercise list.
+EXTERNAL_LOAD_EXERCISES = frozenset({
+    "dumbbell-bench-press",
+    "box-squat",
+    "romanian-deadlift",
+    "dumbbell-lateral-raise",
+    "cable-fly",
+    "triceps-pushdown",
+    "dumbbell-curl",
+    "bulgarian-split-squat",
+})
+
 # A stored target must be positive. When the baseline value is 0 the
 # frontend shows "regression needed"; the database keeps this minimum.
 MIN_STORED_REPS = 1
@@ -125,7 +141,11 @@ class TargetSpec:
     set_count: int
     target_reps: int | None = None
     target_duration_seconds: int | None = None
+
+    # External resistance may initially have no prescribed weight.
+    # The user selects and logs their actual training resistance.
     target_weight_kg: Decimal | None = None
+
     # True when the baseline value was 0 (the UI asks for a regression).
     regression_needed: bool = False
 
@@ -263,7 +283,9 @@ def _target_for(
             # 0 tested reps: no estimate is possible, keeping the tested load
             weight = _tested_weight(test)
 
-    if weight is not None:
+    # Resistance classification is independent of whether a
+    # prescribed weight has been established.
+    if weight is not None or slug in EXTERNAL_LOAD_EXERCISES:
         return TargetSpec(
             load_basis="external",
             set_count=sets,
@@ -272,6 +294,8 @@ def _target_for(
             regression_needed=regression,
         )
 
+    # Exercises without measurable external resistance,
+    # such as resistance-band movements, retain unspecified loading.
     return TargetSpec(
         load_basis="none",
         set_count=sets,

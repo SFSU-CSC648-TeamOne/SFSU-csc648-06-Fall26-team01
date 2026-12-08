@@ -6,7 +6,7 @@ Run from app/backend:
 Uses an isolated in-memory SQLite database.
 Does not connect to PostgreSQL or Supabase.
 """
-
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -364,6 +364,101 @@ def test_database_failure_rolls_back_entire_enrollment(db, data):
         )
 
     db.expire_all()
+
+    assert count(db, ProgramInstance) == 0
+    assert count(db, WorkoutPrescription) == 0
+    assert count(db, PrescriptionSet) == 0
+    assert count(db, ProgramPhase) == 0
+
+@pytest.mark.parametrize(
+    "target_weight",
+    [None, Decimal("20.00")],
+)
+def test_external_loading_accepts_pending_or_known_weight(
+    db, data, target_weight
+):
+    workouts = (
+        EnrollmentWorkout(
+            program_week=1,
+            program_day=1,
+            phase_type="training",
+            sets=(
+                EnrollmentSet(
+                    exercise_id=data["exercise"],
+                    set_number=1,
+                    load_basis="external",
+                    target_reps=10,
+                    target_weight_kg=target_weight,
+                ),
+            ),
+        ),
+    )
+
+    instance = enroll(
+        db,
+        data,
+        program_slug="ldw",
+        source_baseline_id=None,
+        workouts=workouts,
+    )
+
+    db.expire_all()
+
+    prescribed_set = db.scalar(
+        select(PrescriptionSet)
+        .join(WorkoutPrescription)
+        .where(
+            WorkoutPrescription.program_instance_id == instance.id
+        )
+    )
+
+    assert prescribed_set is not None
+    assert prescribed_set.load_basis == "external"
+    assert prescribed_set.target_weight_kg == target_weight
+    assert prescribed_set.target_reps == 10
+    assert count(db, ProgramInstance) == 1
+    assert count(db, PrescriptionSet) == 1
+
+@pytest.mark.parametrize(
+    "load_basis, target_weight",
+    [
+        ("external", Decimal("0.00")),
+        ("external", Decimal("-5.00")),
+        ("external", Decimal("20.123")),
+        ("external", Decimal("10000.00")),
+        ("added", None),
+        ("bodyweight", Decimal("20.00")),
+        ("none", Decimal("20.00")),
+    ],
+)
+def test_rejects_invalid_prescribed_weight(
+    db, data, load_basis, target_weight
+):
+    workouts = (
+        EnrollmentWorkout(
+            program_week=1,
+            program_day=1,
+            phase_type="training",
+            sets=(
+                EnrollmentSet(
+                    exercise_id=data["exercise"],
+                    set_number=1,
+                    load_basis=load_basis,
+                    target_reps=10,
+                    target_weight_kg=target_weight,
+                ),
+            ),
+        ),
+    )
+
+    with pytest.raises(ValidationFailed):
+        enroll(
+            db,
+            data,
+            program_slug="ldw",
+            source_baseline_id=None,
+            workouts=workouts,
+        )
 
     assert count(db, ProgramInstance) == 0
     assert count(db, WorkoutPrescription) == 0

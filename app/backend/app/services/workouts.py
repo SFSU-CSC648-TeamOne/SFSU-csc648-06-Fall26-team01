@@ -230,10 +230,11 @@ def _validate_entries(
         if original_exercise_id != prescribed_set.exercise_id:
             raise ValidationFailed("Exercise does not match its prescription.")
         
-        # A completed, non-substituted set on an externally loaded
-        # prescription must record the weight actually used. Without it the
-        # set can never be compared with its target. If the client omits the
-        # load basis, take it from the prescription so the set stays comparable.
+        # Completed, non-substituted loaded sets must record actual
+        # resistance, even when the prescribed weight is still pending.
+        #
+        # Preserve the prescribed load basis so observations remain
+        # correctly classified for future adaptation.
         if (
             entry.status == EntryStatus.completed
             and entry.substituted_for_exercise_id is None
@@ -245,8 +246,15 @@ def _validate_entries(
                     "Completed sets with an external load require weight_kg."
                 )
 
+            expected_basis = LoadBasis(prescribed_set.load_basis)
+
             if entry.load_basis is None:
-                entry.load_basis = LoadBasis(prescribed_set.load_basis)
+                entry.load_basis = expected_basis
+
+            elif entry.load_basis != expected_basis:
+                raise ValidationFailed(
+                    "Recorded load basis does not match its prescription."
+                )
 
 def create_record(
     db: Session,

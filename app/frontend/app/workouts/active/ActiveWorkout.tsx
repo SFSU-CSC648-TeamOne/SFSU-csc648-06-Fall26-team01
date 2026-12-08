@@ -189,6 +189,14 @@ const prescriptionId =
     (item) => item.set_number === currentSetNumber
   );
 
+  // Actual resistance is required for externally loaded
+  // prescriptions, even when their weight target is pending.
+  const requiresWeight =
+    currentTarget?.load_basis === "external" ||
+    currentTarget?.load_basis === "added";
+
+  const prescribedWeight = currentTarget?.target_weight_kg ?? null;
+
   const exerciseComplete = savedSets.length >= targetSets;
 
   const allEntries = workout
@@ -260,7 +268,7 @@ const prescriptionId =
         actualReps = parsedReps;
       }
 
-      if (currentTarget?.target_weight_kg != null && weight.trim() === "") {
+      if (requiresWeight && weight.trim() === "") {
         setError("Enter the actual weight used in kilograms.");
         return;
       }
@@ -457,9 +465,11 @@ const prescriptionId =
               <div className={s.muted}>
                 <p>
                   Set {currentSetNumber} target:
-                  {currentTarget.target_reps != null
-                    ? ` ${currentTarget.target_reps} reps`
-                    : ""}
+                  {prescribedWeight !== null
+                    ? ` · ${prescribedWeight} kg`
+                    : requiresWeight
+                      ? " · Self-selected resistance"
+                      : ""}
                   {currentTarget.target_duration_seconds != null
                     ? ` ${currentTarget.target_duration_seconds} seconds`
                     : ""}
@@ -525,16 +535,18 @@ const prescriptionId =
                     />
                   </div>
                 )}
-
                 <div className={s.field}>
                   <label htmlFor="actual-weight">
-                    Weight used (kg, optional)
+                    {requiresWeight
+                      ? "Actual weight used (kg)"
+                      : "Weight used (kg, optional)"}
                   </label>
 
                   <input
                     id="actual-weight"
                     className={s.input}
                     type="number"
+                    inputMode="decimal"
                     min={0}
                     max={2000}
                     step="any"
@@ -544,11 +556,17 @@ const prescriptionId =
                       setWeight(event.target.value)
                     }
                     placeholder={
-                      currentTarget?.target_weight_kg != null
-                        ? `Target: ${currentTarget.target_weight_kg}`
+                      prescribedWeight !== null
+                        ? `Target: ${prescribedWeight}`
                         : "Weight in kg"
                     }
                   />
+
+                  {requiresWeight && prescribedWeight === null && (
+                    <small className={s.muted}>
+                      No prescribed weight yet. Choose an appropriate resistance.
+                    </small>
+                  )}
                 </div>
 
                 <div className={s.actions}>

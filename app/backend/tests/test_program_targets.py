@@ -108,9 +108,10 @@ def test_loaded_program_prescribes_weight_only_for_tested_lifts():
     assert bench.load_basis == "external"
     assert bench.target_weight_kg is not None
 
-    # Related lifts have no known load, so none is guessed.
+    # Unassessed loaded exercises retain their resistance
+    # classification while their weight target is pending.
     fly = targets[(1, 1, "cable-fly")]
-    assert fly.load_basis == "none"
+    assert fly.load_basis == "external"
     assert fly.target_weight_kg is None
 
 def test_loaded_lift_is_prescribed_from_estimated_1rm_315_lb_for_12_reps():
@@ -172,7 +173,10 @@ def test_tested_reps_outside_1_to_12_are_rejected():
 
 def test_loaded_lift_without_a_recorded_load_has_no_weight_target():
     targets = compute_targets(LDW, ldw_results(load=0))
-    assert targets[(1, 1, "dumbbell-bench-press")].load_basis == "none"
+    spec = targets[(1, 1, "dumbbell-bench-press")]
+
+    assert spec.load_basis == "external"
+    assert spec.target_weight_kg is None
 
 def test_loaded_program_pull_up_uses_bodyweight():
     targets = compute_targets(LDW, ldw_results())
@@ -191,5 +195,51 @@ def test_bulgarian_split_squat_respects_program_loading():
     assert bw_spec.load_basis == "bodyweight"
     assert bw_spec.target_weight_kg is None
 
-    assert ldw_spec.load_basis == "none"
+    assert ldw_spec.load_basis == "external"
     assert ldw_spec.target_weight_kg is None
+
+@pytest.mark.parametrize(
+    "exercise_slug",
+    [
+        "dumbbell-lateral-raise",
+        "cable-fly",
+        "triceps-pushdown",
+        "dumbbell-curl",
+        "bulgarian-split-squat",
+    ],
+)
+def test_unassessed_loaded_exercises_have_pending_weight_targets(
+    exercise_slug,
+):
+    targets = compute_targets(LDW, ldw_results())
+
+    matching = [
+        spec
+        for (_, _, slug), spec in targets.items()
+        if slug == exercise_slug
+    ]
+
+    # Ensure the exercise actually exists in the schedule.
+    assert matching
+
+    for spec in matching:
+        assert spec.load_basis == "external"
+        assert spec.target_weight_kg is None
+        assert spec.target_reps > 0
+        assert spec.set_count > 0
+
+
+def test_banded_scapular_retraction_has_unspecified_resistance():
+    targets = compute_targets(LDW, ldw_results())
+
+    matching = [
+        spec
+        for (_, _, slug), spec in targets.items()
+        if slug == "banded-scapular-retraction"
+    ]
+
+    assert matching
+
+    for spec in matching:
+        assert spec.load_basis == "none"
+        assert spec.target_weight_kg is None
