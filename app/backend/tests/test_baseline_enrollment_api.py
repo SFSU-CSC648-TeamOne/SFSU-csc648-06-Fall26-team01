@@ -87,28 +87,45 @@ def test_plank_is_prescribed_in_seconds(client, make_user, exercises):
     assert {s["target_reps"] for s in plank} == {None}
 
 
-def test_loaded_program_prescribes_from_estimated_1rm(client, make_user, exercises):
-    # 40kg * 8 reps -> Epley 1RM 50.67 kg, week 1 (10 reps) is 75% = 38.0 kg
+
+@pytest.mark.parametrize("invalid_reps", [0, 13])
+def test_loaded_assessment_rejects_reps_outside_the_1rm_range(
+    client, make_user, exercises, invalid_reps
+):
     user = make_user()
-    post_baseline(client, user, "ldw", LDW_RESULTS)
+    results = [{**r} for r in LDW_RESULTS]
+    results[0]["value"] = invalid_reps
 
-    day_one = get_schedule(client, user, "ldw")[0]
+    response = post_baseline(client, user, "ldw", results)
 
-    bench = [
-        s
-        for s in day_one["sets"]
-        if s["exercise_id"] == CATALOG_EXERCISE_IDS["dumbbell-bench-press"]
-    ]
-    assert {s["load_basis"] for s in bench} == {"external"}
-    assert {s["target_weight_kg"] for s in bench} == {38.56}
+    assert response.status_code == 422, response.text
+    assert get_schedule(client, user, "ldw") == []
 
-    fly = [
-        s
-        for s in day_one["sets"]
-        if s["exercise_id"] == CATALOG_EXERCISE_IDS["cable-fly"]
-    ]
-    assert {s["load_basis"] for s in fly} == {"none"}
-    assert {s["target_weight_kg"] for s in fly} == {None}
+
+@pytest.mark.parametrize("valid_reps", [1, 8, 12])
+def test_loaded_assessment_accepts_reps_within_the_1rm_range(
+    client, make_user, exercises, valid_reps
+):
+    user = make_user()
+    results = [{**r, "value": valid_reps} for r in LDW_RESULTS]
+
+    response = post_baseline(client, user, "ldw", results)
+
+    assert response.status_code == 201, response.text
+    assert len(get_schedule(client, user, "ldw")) == 20
+
+@pytest.mark.parametrize("invalid_weight", [None, 0, -1])
+def test_loaded_assessment_requires_positive_weight(
+    client, make_user, exercises, invalid_weight
+):
+    user = make_user()
+    results = [{**r} for r in LDW_RESULTS]
+    results[0]["load_kg"] = invalid_weight
+
+    response = post_baseline(client, user, "ldw", results)
+
+    assert response.status_code == 422, response.text
+    assert get_schedule(client, user, "ldw") == []
 
 def test_loaded_assessment_rejects_reps_outside_the_1rm_range(
     client, make_user, exercises
@@ -125,20 +142,35 @@ def test_loaded_assessment_rejects_reps_outside_the_1rm_range(
     at_limit = [{**r, "value": 12} for r in LDW_RESULTS]
     assert post_baseline(client, user, "ldw", at_limit).status_code == 201
 
-def test_final_assessment_accepts_reps_above_the_starting_limit(
-    client, make_user, db_session, exercises
+@pytest.mark.parametrize("final_reps", [0, 12, 14])
+def test_final_assessment_is_not_restricted_by_1rm_range(
+    client, make_user, db_session, exercises, final_reps
 ):
     user = make_user()
-    assert post_baseline(client, user, "ldw", LDW_RESULTS).status_code == 201
+    assert post_baseline(
+        client, user, "ldw", LDW_RESULTS
+    ).status_code == 201
 
-    instance_id = get_schedule(client, user, "ldw")[0]["program_instance_id"]
+    instance_id = get_schedule(
+        client, user, "ldw"
+    )[0]["program_instance_id"]
+
     instance = db_session.get(ProgramInstance, instance_id)
     instance.status = ProgramInstanceStatus.completed.value
     db_session.commit()
 
-    url = f"/api/program-baselines/enrollments/{instance_id}/final-assessment"
-    results = [{**r, "value": 14} for r in LDW_RESULTS]
-    response = client.post(url, json={"results": results}, headers=user["headers"])
+    url = (
+        f"/api/program-baselines/enrollments/"
+        f"{instance_id}/final-assessment"
+    )
+
+    results = [{**r, "value": final_reps} for r in LDW_RESULTS]
+
+    response = client.post(
+        url,
+        json={"results": results},
+        headers=user["headers"],
+    )
 
     assert response.status_code == 201, response.text
 

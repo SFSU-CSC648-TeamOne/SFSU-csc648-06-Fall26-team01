@@ -144,24 +144,43 @@ def _validate_results(
     if len(received) != len(expected) or set(received) != set(expected):
         raise ValidationFailed("Submit exactly one result for each required exercise.")
 
+
     for result in results:
         test = expected[result.exercise_id]
-        if test["weighted"] and result.load_kg is None:
-            raise ValidationFailed(f"{test['name']} requires a recorded load.")
-        if not test["weighted"] and result.load_kg is not None:
-            raise ValidationFailed(f"{test['name']} does not require a load.")
-        # 1RM estimate is only rliable for limited rep range. this applies to the 
-        # starting assessment, the final one is only compared, not prescribed.
-        if (
-            enforce_rep_range
-            and test["weighted"]
-            and result.value > 0
-            and not ONE_RM_MIN_REPS <= result.value <= ONE_RM_MAX_REPS
-        ):
+
+        if test["weighted"]:
+            if result.load_kg is None:
+                raise ValidationFailed(
+                    f"{test['name']} requires a recorded load."
+                )
+
+            # Epley is used only for initial weighted assessments.
+            # Final assessments are used for performance comparison.
+            if enforce_rep_range:
+                if result.load_kg <= 0:
+                    raise ValidationFailed(
+                        f"{test['name']} requires a positive test weight."
+                    )
+
+                if result.value < ONE_RM_MIN_REPS:
+                    raise ValidationFailed(
+                        f"{test['name']} requires at least "
+                        f"{ONE_RM_MIN_REPS} successful repetition. "
+                        "Retest with a lighter weight."
+                    )
+
+                if result.value > ONE_RM_MAX_REPS:
+                    raise ValidationFailed(
+                        f"{test['name']} supports a maximum of "
+                        f"{ONE_RM_MAX_REPS} assessment repetitions. "
+                        "Retest with a heavier weight."
+                    )
+
+        elif result.load_kg is not None:
             raise ValidationFailed(
-                f"{test['name']} needs {ONE_RM_MIN_REPS}-{ONE_RM_MAX_REPS} rep "
-                "at your test load. Retest with a heavier weight."
+                f"{test['name']} does not require a load."
             )
+
 
 @router.post("", response_model=BaselineOut, status_code=status.HTTP_201_CREATED)
 def create_baseline(body: BaselineIn, user: CurrentUser, db: DbSession):
