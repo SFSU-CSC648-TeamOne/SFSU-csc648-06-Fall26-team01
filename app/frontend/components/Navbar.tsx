@@ -21,6 +21,7 @@ const moreLinks = [
   { label: "Program library", href: "/programs/library" },
   { label: "Exercises", href: "/search" },
   { label: "Workouts", href: "/workouts" },
+  { label: "Detailed progress", href: "/progress" },
   { label: "Team", href: "/about" },
 ];
 
