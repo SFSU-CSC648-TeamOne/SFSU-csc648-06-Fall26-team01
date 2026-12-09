@@ -15,6 +15,7 @@ on:
       - "!**/*.md"
       - "!**/*.docx"
       - "!**/*.pdf"
+      - "!**/*.pptx"
 
       # Ignore 3D models
       - "!**/*.glb"
