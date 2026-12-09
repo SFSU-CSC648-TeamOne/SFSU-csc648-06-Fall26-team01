@@ -33,6 +33,8 @@ class EnrollmentSet:
     load_basis: str
     target_reps: int | None = None
     target_duration_seconds: int | None = None
+    # External resistance may have a pending weight target.
+    # The actual resistance is collected during workout logging.
     target_weight_kg: Decimal | None = None
     is_optional: bool = False
 
@@ -96,15 +98,15 @@ def _validate_set(item: EnrollmentSet) -> None:
                 "Only external or added loading may have a weight target."
             )
 
+    # External resistance may initially have a pending target.
+    # Added resistance still requires an explicit weight target.
     if (
-        item.load_basis
-        in {
-            LoadBasis.external.value,
-            LoadBasis.added.value,
-        }
+        item.load_basis == LoadBasis.added.value
         and item.target_weight_kg is None
     ):
-        raise ValidationFailed("External and added loading require a weight target.")
+        raise ValidationFailed(
+            "Added loading requires a weight target."
+        )
 
     if item.load_basis == LoadBasis.assisted.value:
         raise ValidationFailed("Assisted targets are deferred in the current schema.")

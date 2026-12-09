@@ -11,12 +11,15 @@ import {
 } from "../lib/adaptiveEngine";
 
 /** One adjustment the user just approved for a single workout. */
+
 export type ApprovedChange = {
   prescription_set_id: number;
+  exercise_id?: number;
   adjustment_type: "reps" | "duration" | "weight";
   previous_value: number;
   approved_value: number;
 };
+
 
 type Props = {
   programInstanceId: number;
@@ -304,6 +307,16 @@ export default function ProgramPropagation({
           const excluded = item.data?.excluded ?? [];
           const type = item.change.adjustment_type;
 
+          const exerciseId =
+            item.change.exercise_id ??
+            candidates[0]?.exercise_id;
+
+          const exerciseName =
+            exerciseId !== undefined
+              ? exerciseNames[exerciseId] ?? `Exercise #${exerciseId}`
+              : "Approved change";
+
+
           return (
             <div
               key={item.change.prescription_set_id}
@@ -313,16 +326,14 @@ export default function ProgramPropagation({
                 borderTop: "1px solid rgba(244,241,234,0.12)",
               }}
             >
-              <p style={{ fontSize: 14, fontWeight: 600 }}>
-                {item.data
-                  ? (exerciseNames[
-                      candidates[0]?.exercise_id ?? -1
-                    ] ?? "Approved change")
-                  : "Approved change"}
-                {": "}
-                {item.change.previous_value} {"→"}{" "}
-                {item.change.approved_value} {unit(type)}
-              </p>
+
+            <p style={{ fontSize: 14, fontWeight: 600 }}>
+              {exerciseName}
+              {": "}
+              {item.change.previous_value} {"→"}{" "}
+              {item.change.approved_value} {unit(type)}
+            </p>
+
 
               {item.applied && (
                 <p

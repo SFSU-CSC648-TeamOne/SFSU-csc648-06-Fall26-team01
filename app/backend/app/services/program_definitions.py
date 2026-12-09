@@ -37,6 +37,13 @@ class WeekScheme:
     reps: int
     phase_type: Literal["training", "deload", "assessment"] = "training"
 
+@dataclass(frozen=True)
+class ExerciseScheme:
+    """Independent initial prescription for an unassessed exercise."""
+
+    sets: int
+    reps: int
+
 
 @dataclass(frozen=True)
 class ProgramDefinition:
@@ -191,6 +198,26 @@ LOADED = ProgramDefinition(
     ),
 )
 
+# Independent initial prescriptions for unassessed exercises.
+# These do not inherit sets or repetitions from assessed lifts.
+#
+# Exercise identity determines the scheme, regardless of whether
+# the exercise appears as a core movement or optional accessory.
+
+INDEPENDENT_EXERCISE_SCHEMES: dict[
+    str, dict[str, ExerciseScheme]
+] = {
+    "ldw": {
+        "dumbbell-lateral-raise": ExerciseScheme(3, 12),
+        "cable-fly": ExerciseScheme(3, 12),
+        "triceps-pushdown": ExerciseScheme(3, 12),
+        "dumbbell-curl": ExerciseScheme(3, 12),
+        "bulgarian-split-squat": ExerciseScheme(3, 10),
+        "pull-up": ExerciseScheme(3, 5),
+        "banded-scapular-retraction": ExerciseScheme(3, 15),
+    },
+}
+
 PROGRAM_DEFINITIONS: dict[str, ProgramDefinition] = {
     BODYWEIGHT.slug: BODYWEIGHT,
     LOADED.slug: LOADED,
@@ -211,3 +238,13 @@ def required_exercise_slugs(
     return frozenset(
         exercise.slug for day in program.days for exercise in day.exercises
     )
+
+def get_independent_exercise_scheme(
+    program_slug: str,
+    exercise_slug: str,
+) -> ExerciseScheme | None:
+    """Return an independent prescription scheme when configured."""
+
+    return INDEPENDENT_EXERCISE_SCHEMES.get(
+        program_slug, {}
+    ).get(exercise_slug)

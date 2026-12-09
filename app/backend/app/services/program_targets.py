@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Iterable, Mapping
 
-from app.services.program_definitions import ProgramDefinition
+from app.services.program_definitions import (
+    ProgramDefinition,
+    get_independent_exercise_scheme,
+)
 
 # Program exercise slug -> database exercise id.
 CATALOG_EXERCISE_IDS: dict[str, int] = {
@@ -40,7 +43,10 @@ CATALOG_EXERCISE_IDS: dict[str, int] = {
     "box-squat": 100009,
 }
 
-# Related movements share a small adjustment (same table as the frontend).
+# Bodyweight movements retain their existing related-exercise
+# adjustments. Loaded exercises use either their own assessment
+# results or independent exercise-specific prescription schemes.
+
 MOVEMENT_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
     "bw": {
         "incline-push-up": (
@@ -59,19 +65,12 @@ MOVEMENT_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
     "ldw": {
         "dumbbell-bench-press": (
             "dumbbell-bench-press",
-            "dumbbell-lateral-raise",
-            "cable-fly",
-            "triceps-pushdown",
         ),
         "box-squat": (
             "box-squat",
-            "bulgarian-split-squat",
         ),
         "romanian-deadlift": (
             "romanian-deadlift",
-            "pull-up",
-            "banded-scapular-retraction",
-            "dumbbell-curl",
         ),
     },
 }
@@ -83,6 +82,22 @@ BODYWEIGHT_EXERCISES = frozenset({
     "incline-push-up",
     "bodyweight-squat",
     "plank",
+})
+
+# Exercises that use measurable external resistance in LDW.
+# A missing target_weight_kg means the user selects their own
+# starting resistance, not that the exercise is unweighted.
+#
+# Update this configuration when changing the LDW exercise list.
+EXTERNAL_LOAD_EXERCISES = frozenset({
+    "dumbbell-bench-press",
+    "box-squat",
+    "romanian-deadlift",
+    "dumbbell-lateral-raise",
+    "cable-fly",
+    "triceps-pushdown",
+    "dumbbell-curl",
+    "bulgarian-split-squat",
 })
 
 # A stored target must be positive. When the baseline value is 0 the
@@ -125,7 +140,11 @@ class TargetSpec:
     set_count: int
     target_reps: int | None = None
     target_duration_seconds: int | None = None
+
+    # External resistance may initially have no prescribed weight.
+    # The user selects and logs their actual training resistance.
     target_weight_kg: Decimal | None = None
+
     # True when the baseline value was 0 (the UI asks for a regression).
     regression_needed: bool = False
 
@@ -148,9 +167,11 @@ def compute_targets(
     program: ProgramDefinition,
     results: Iterable[Mapping],
 ) -> dict[TargetKey, TargetSpec]:
-    
-    # return one target per (week, day, exercise) of the program.
-    measurements = {row["exercise_id"]: row for row in results}
+
+    # Return one target per (week, day, exercise).
+    measurements = {
+        row["exercise_id"]: row for row in results
+    }
 
     first_reps = program.weeks[0].reps
     max_reps = 20 if program.slug == "bw" else 15
@@ -162,15 +183,36 @@ def compute_targets(
         for day, template in enumerate(program.days, start=1):
             for item in template.exercises:
                 slug = item.slug
-                anchor = _find_anchor(program.slug, slug)
-                test = measurements.get(anchor) if anchor else None
+
+                independent_scheme = (
+                    get_independent_exercise_scheme(
+                        program.slug,
+                        slug,
+                    )
+                )
+
+                if independent_scheme is not None:
+                    # Unassessed exercises use their own initial
+                    # prescription, independently of assessed lifts.
+                    anchor = None
+                    test = None
+                    scheme_sets = independent_scheme.sets
+                    scheme_reps = independent_scheme.reps
+
+                else:
+                    # Assessed lifts and existing bodyweight
+                    # movement groups retain their original behavior.
+                    anchor = _find_anchor(program.slug, slug)
+                    test = measurements.get(anchor) if anchor else None
+                    scheme_sets = scheme.sets
+                    scheme_reps = scheme.reps
 
                 targets[(week, day, slug)] = _target_for(
                     slug=slug,
                     anchor=anchor,
                     test=test,
-                    scheme_sets=scheme.sets,
-                    scheme_reps=scheme.reps,
+                    scheme_sets=scheme_sets,
+                    scheme_reps=scheme_reps,
                     first_reps=first_reps,
                     max_reps=max_reps,
                     loaded_program=loaded_program,
@@ -263,7 +305,9 @@ def _target_for(
             # 0 tested reps: no estimate is possible, keeping the tested load
             weight = _tested_weight(test)
 
-    if weight is not None:
+    # Resistance classification is independent of whether a
+    # prescribed weight has been established.
+    if weight is not None or slug in EXTERNAL_LOAD_EXERCISES:
         return TargetSpec(
             load_basis="external",
             set_count=sets,
@@ -272,6 +316,8 @@ def _target_for(
             regression_needed=regression,
         )
 
+    # Exercises without measurable external resistance,
+    # such as resistance-band movements, retain unspecified loading.
     return TargetSpec(
         load_basis="none",
         set_count=sets,

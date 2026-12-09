@@ -241,7 +241,13 @@ useEffect(() => {
   currentTarget?.target_reps ?? 0;
   const isTimed = currentTarget?.target_duration_seconds != null;
   const needsRegression = item?.reps === 0;
-  const requiresWeight = currentTarget?.target_weight_kg != null;
+// Resistance classification determines whether actual weight
+// is required, even when the prescribed weight is pending.
+const requiresWeight =
+  currentTarget?.load_basis === "external" ||
+  currentTarget?.load_basis === "added";
+
+const prescribedWeight = currentTarget?.target_weight_kg ?? null;
 
 
 
@@ -798,23 +804,32 @@ useEffect(() => {
                 </div>
               )}
 
-              {requiresWeight && !allDone && (
-                <div>
-                  <label htmlFor="actual-weight">Actual weight used (kg)</label>
-                  <input
-                    id="actual-weight"
-                    className={s.repInput}
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={2000}
-                    step="any"
-                    value={actualWeight}
-                    onChange={(event) => setActualWeight(event.target.value)}
-                  />
-                  <small>Target: {currentTarget?.target_weight_kg} kg</small>
-                </div>
-              )}
+{requiresWeight && !allDone && (
+  <div>
+    <label htmlFor="actual-weight">
+      Actual weight used (kg)
+    </label>
+
+    <input
+      id="actual-weight"
+      className={s.repInput}
+      type="number"
+      inputMode="decimal"
+      min={0}
+      max={2000}
+      step="any"
+      value={actualWeight}
+      disabled={allDone || needsRegression}
+      onChange={(event) => setActualWeight(event.target.value)}
+    />
+
+    <small>
+      {prescribedWeight !== null
+        ? `Target: ${prescribedWeight} kg`
+        : "No prescribed weight yet. Choose an appropriate resistance."}
+    </small>
+  </div>
+)}
 
               <div className={s.repAdjustments}>
                 <button

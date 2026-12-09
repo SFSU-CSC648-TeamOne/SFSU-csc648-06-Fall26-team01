@@ -254,18 +254,43 @@ def test_rejects_invalid_weight_target():
         )
 
 
-def test_rejects_missing_weight_for_external_load():
+def test_accepts_pending_weight_for_external_load():
+    result = build(
+        workout(
+            exercises=[
+                exercise(
+                    sets=3,
+                    reps=8,
+                    load_basis="external",
+                    weight=None,
+                )
+            ]
+        ),
+        slug="ldw",
+    )
+
+    prescribed_sets = result[0].sets
+
+    assert len(prescribed_sets) == 3
+
+    for item in prescribed_sets:
+        assert item.load_basis == "external"
+        assert item.target_weight_kg is None
+        assert item.target_reps == 8
+
+def test_rejects_missing_weight_for_added_load():
     with pytest.raises(ValidationFailed):
         build(
             workout(
                 exercises=[
                     exercise(
                         reps=8,
-                        load_basis="external",
+                        load_basis="added",
                         weight=None,
                     )
                 ]
-            )
+            ),
+            slug="ldw",
         )
 
 

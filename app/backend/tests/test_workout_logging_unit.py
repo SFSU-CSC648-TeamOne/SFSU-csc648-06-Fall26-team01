@@ -7,6 +7,11 @@ from app.models.prescription import PrescriptionSet, WorkoutPrescription
 
 URL = "/api/workout-records"
 PROGRAM_DAY = {"program_slug": "bw", "program_week": 1, "program_day": 1}
+LDW_PROGRAM_DAY = {
+    "program_slug": "ldw",
+    "program_week": 1,
+    "program_day": 1,
+}
 
 
 # helper and fixtures
@@ -60,8 +65,18 @@ def session_id(db_session):
 def make_prescription(db_session):
     """Create a planned prescription set and return the set's id."""
 
-    def _make(user_id, exercise_id, *, week=1, day=1, set_number=1,
-              slug="bw", workout_session_id=None):
+    def _make(
+        user_id,
+        exercise_id,
+        *,
+        week=1,
+        day=1,
+        set_number=1,
+        slug="bw",
+        workout_session_id=None,
+        load_basis="bodyweight",
+        target_weight_kg=None,
+    ):
         prescription = WorkoutPrescription(
             user_id=user_id,
             workout_session_id=workout_session_id,
@@ -71,12 +86,18 @@ def make_prescription(db_session):
             status="planned",
             engine_version="baseline-v1",
         )
+
         prescription.sets.append(PrescriptionSet(
-            exercise_id=exercise_id, set_number=set_number,
-            target_reps=10, load_basis="bodyweight",
+            exercise_id=exercise_id,
+            set_number=set_number,
+            target_reps=10,
+            load_basis=load_basis,
+            target_weight_kg=target_weight_kg,
         ))
+
         db_session.add(prescription)
         db_session.commit()
+
         return prescription.sets[0].id
 
     return _make
@@ -407,6 +428,185 @@ def test_substituted_exercise_may_fill_a_prescription(
 
     assert response.status_code == 201
 
+
+# ---------- external resistance prescriptions ----------
+
+@pytest.mark.parametrize("target_weight", [None, 20.0])
+@pytest.mark.parametrize("submitted_basis", [None, "external"])
+def test_loaded_set_records_actual_resistance(
+    client, account, ids, make_prescription,
+    target_weight, submitted_basis,
+):
+    set_id = make_prescription(
+        account["user"]["id"],
+        ids["row"],
+        slug="ldw",
+        load_basis="external",
+        target_weight_kg=target_weight,
+    )
+
+    response = log(
+        client,
+        account,
+        [
+            entry(
+                ids["row"],
+                prescription_set_id=set_id,
+                weight_kg=15.0,
+                load_basis=submitted_basis,
+            )
+        ],
+        **LDW_PROGRAM_DAY,
+    )
+
+    assert response.status_code == 201, response.text
+
+    saved = response.json()["entries"][0]
+
+    assert saved["prescription_set_id"] == set_id
+    assert saved["weight_kg"] == 15.0
+    assert saved["load_basis"] == "external"
+    assert saved["status"] == "completed"
+    assert saved["observation_type"] == "training"
+
+@pytest.mark.parametrize("target_weight", [None, 20.0])
+def test_loaded_set_requires_actual_resistance(
+    client, account, ids, make_prescription, target_weight
+):
+    set_id = make_prescription(
+        account["user"]["id"],
+        ids["row"],
+        slug="ldw",
+        load_basis="external",
+        target_weight_kg=target_weight,
+    )
+
+    response = log(
+        client,
+        account,
+        [
+            entry(
+                ids["row"],
+                prescription_set_id=set_id,
+                weight_kg=None,
+                load_basis="external",
+            )
+        ],
+        **LDW_PROGRAM_DAY,
+    )
+
+    assert response.status_code == 422, response.text
+
+    history = client.get(
+        URL,
+        headers=account["headers"],
+    ).json()
+
+    assert history["total"] == 0
+
+@pytest.mark.parametrize(
+    "incorrect_basis",
+    ["bodyweight", "none", "added"],
+)
+def test_loaded_set_rejects_inconsistent_load_basis(
+    client, account, ids, make_prescription, incorrect_basis
+):
+    set_id = make_prescription(
+        account["user"]["id"],
+        ids["row"],
+        slug="ldw",
+        load_basis="external",
+        target_weight_kg=None,
+    )
+
+    response = log(
+        client,
+        account,
+        [
+            entry(
+                ids["row"],
+                prescription_set_id=set_id,
+                weight_kg=15.0,
+                load_basis=incorrect_basis,
+            )
+        ],
+        **LDW_PROGRAM_DAY,
+    )
+
+    assert response.status_code == 422, response.text
+    assert "load basis" in response.json()["detail"].lower()
+
+    history = client.get(
+        URL,
+        headers=account["headers"],
+    ).json()
+
+    assert history["total"] == 0
+
+def test_pending_loaded_set_can_be_skipped(
+    client, account, ids, make_prescription
+):
+    set_id = make_prescription(
+        account["user"]["id"],
+        ids["row"],
+        slug="ldw",
+        load_basis="external",
+        target_weight_kg=None,
+    )
+
+    skipped_entry = skipped(ids["row"])
+    skipped_entry["prescription_set_id"] = set_id
+
+    response = log(
+        client,
+        account,
+        [skipped_entry],
+        **LDW_PROGRAM_DAY,
+    )
+
+    assert response.status_code == 201, response.text
+
+    saved = response.json()["entries"][0]
+
+    assert saved["status"] == "skipped"
+    assert saved["weight_kg"] is None
+
+
+def test_pending_loaded_set_can_be_substituted(
+    client, account, ids, make_prescription
+):
+    set_id = make_prescription(
+        account["user"]["id"],
+        ids["row"],
+        slug="ldw",
+        load_basis="external",
+        target_weight_kg=None,
+    )
+
+    response = log(
+        client,
+        account,
+        [
+            entry(
+                ids["push_up"],
+                prescription_set_id=set_id,
+                substituted_for_exercise_id=ids["row"],
+                status="substituted",
+                weight_kg=None,
+                load_basis="bodyweight",
+            )
+        ],
+        **LDW_PROGRAM_DAY,
+    )
+
+    assert response.status_code == 201, response.text
+
+    saved = response.json()["entries"][0]
+
+    assert saved["status"] == "substituted"
+    assert saved["load_basis"] == "bodyweight"
+    assert saved["weight_kg"] is None
+    assert saved["is_user_modified"] is True
 
 # workout history
 

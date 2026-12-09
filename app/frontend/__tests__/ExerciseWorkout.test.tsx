@@ -111,6 +111,8 @@ const mockPush = jest.fn();
 function setup(options?: {
   staticPosture?: boolean;
   failSave?: boolean;
+  loadBasis?: "bodyweight" | "external" | "added" | "none";
+  targetWeightKg?: number | null;
   model?: {
     model_url?: string | null;
     animation_url?: string | null;
@@ -168,8 +170,8 @@ function setup(options?: {
     target_duration_seconds: options?.staticPosture
       ? 30
       : null,
-    target_weight_kg: null,
-    load_basis: "bodyweight",
+    target_weight_kg: options?.targetWeightKg ?? null,
+    load_basis: options?.loadBasis ?? "bodyweight",
     is_optional: false,
   }));
 
@@ -648,6 +650,228 @@ describe("Exercise Workout", () => {
       "/programs/strength-builder",
     );
   });
+
+  test("displays weight input for an established external target", async () => {
+    setup({
+      loadBasis: "external",
+      targetWeightKg: 20,
+    });
+
+    await screen.findByText("Incline Push-Up");
+
+    expect(
+      screen.getByLabelText("Actual weight used (kg)"),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Target: 20 kg"),
+    ).toBeInTheDocument();
+  });
+
+  test("displays weight input for a pending external target", async () => {
+    setup({
+      loadBasis: "external",
+      targetWeightKg: null,
+    });
+
+    await screen.findByText("Incline Push-Up");
+
+    expect(
+      screen.getByLabelText("Actual weight used (kg)"),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/No prescribed weight yet/i),
+    ).toBeInTheDocument();
+  });
+
+  test.each(["bodyweight", "none"] as const)(
+    "does not require weight input for %s loading",
+    async (loadBasis) => {
+      setup({
+        loadBasis,
+        targetWeightKg: null,
+      });
+
+      await screen.findByText("Incline Push-Up");
+
+      expect(
+        screen.queryByLabelText("Actual weight used (kg)"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  test.each([null, 20])(
+    "requires actual resistance for an external target of %s",
+    async (targetWeightKg) => {
+      setup({
+        loadBasis: "external",
+        targetWeightKg,
+      });
+
+      await screen.findByText("Incline Push-Up");
+
+      await completeSet();
+
+      expect(
+        screen.getByRole("alert"),
+      ).toHaveTextContent(
+        "Enter the actual weight used, between 0 and 2000 kg.",
+      );
+
+      expect(
+        screen.getByText("Set 1 of 2"),
+      ).toBeInTheDocument();
+
+      expect(mockApi).not.toHaveBeenCalledWith(
+        "/workout-records",
+        expect.anything(),
+      );
+    },
+  );
+
+test("submits actual resistance for pending external targets", async () => {
+  setup({
+    loadBasis: "external",
+    targetWeightKg: null,
+  });
+
+  await screen.findByText("Incline Push-Up");
+
+  // First set: 15 kg.
+  fireEvent.change(
+    screen.getByLabelText("Actual weight used (kg)"),
+    {
+      target: { value: "15" },
+    },
+  );
+
+  await completeSet();
+
+  expect(
+    screen.getByText("Set 2 of 2"),
+  ).toBeInTheDocument();
+
+  // Second set: 12.5 kg.
+  fireEvent.change(
+    screen.getByLabelText("Actual weight used (kg)"),
+    {
+      target: { value: "12.5" },
+    },
+  );
+
+  await completeSet();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: /Mark done/i }),
+  );
+
+  await waitFor(() => {
+    expect(mockApi).toHaveBeenCalledWith(
+      "/workout-records",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String),
+      }),
+    );
+  });
+
+  const saveCall = mockApi.mock.calls.find(
+    ([path]) => path === "/workout-records",
+  );
+
+  const submittedData = JSON.parse(saveCall[1].body);
+
+  expect(submittedData.entries).toEqual([
+    expect.objectContaining({
+      prescription_set_id: 501,
+      set_number: 1,
+      reps: 2,
+      weight_kg: 15,
+      load_basis: "external",
+      status: "completed",
+    }),
+    expect.objectContaining({
+      prescription_set_id: 502,
+      set_number: 2,
+      reps: 2,
+      weight_kg: 12.5,
+      load_basis: "external",
+      status: "completed",
+    }),
+  ]);
+
+  expect(mockPush).toHaveBeenCalledWith(
+    "/programs/strength-builder",
+  );
+});
+
+test("allows pending external sets to be skipped without weight", async () => {
+  setup({
+    loadBasis: "external",
+    targetWeightKg: null,
+  });
+
+  await screen.findByText("Incline Push-Up");
+
+  // Skip the first set without entering measurements.
+  fireEvent.click(
+    screen.getByRole("button", { name: "Skip set" }),
+  );
+
+  expect(
+    screen.getByText("Set 2 of 2"),
+  ).toBeInTheDocument();
+
+  // Complete the second set.
+  fireEvent.change(
+    screen.getByLabelText("Actual weight used (kg)"),
+    {
+      target: { value: "10" },
+    },
+  );
+
+  await completeSet();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: /Mark done/i }),
+  );
+
+  await waitFor(() => {
+    expect(mockApi).toHaveBeenCalledWith(
+      "/workout-records",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String),
+      }),
+    );
+  });
+
+  const saveCall = mockApi.mock.calls.find(
+    ([path]) => path === "/workout-records",
+  );
+
+  const submittedData = JSON.parse(saveCall[1].body);
+
+  expect(submittedData.entries).toEqual([
+    expect.objectContaining({
+      prescription_set_id: 501,
+      set_number: 1,
+      reps: null,
+      weight_kg: null,
+      load_basis: "external",
+      status: "skipped",
+    }),
+    expect.objectContaining({
+      prescription_set_id: 502,
+      set_number: 2,
+      reps: 2,
+      weight_kg: 10,
+      load_basis: "external",
+      status: "completed",
+    }),
+  ]);
+});
 
   test("displays an error when workout saving fails", async () => {
     setup({ failSave: true });
